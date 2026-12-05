@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
+import { setOrbitControls } from './orbitControls';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
 import type { Vec2 } from '../types';
@@ -173,6 +174,7 @@ export function SceneSetup() {
       <>
         <OrbitControls
           makeDefault
+          ref={setOrbitControls}
           enableDamping
           dampingFactor={0.15}
           rotateSpeed={0.5}

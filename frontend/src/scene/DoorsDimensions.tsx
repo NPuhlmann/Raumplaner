@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap } from '../store';
+import { getOrbitControls } from './orbitControls';
 import type { Door, Dimension, Wall } from '../types';
 
 const DOOR_HEIGHT = 2.1;
@@ -71,6 +72,12 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     dragOffset.current = { dx: d.x - e.point.x, dz: d.z - e.point.z };
     setDragging(true);
     (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = false;
+  };
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onSelect();
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging || !dragOffset.current) return;
@@ -90,6 +97,8 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     setDragging(false);
     dragOffset.current = null;
     (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = true;
   };
 
   return (
@@ -97,6 +106,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
       {/* door frame segment (thin, full height, marks the opening) */}
       <mesh
         position={[0, DOOR_HEIGHT / 2, 0]}
+        onClick={onClick}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -113,6 +123,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
           Math.sin(leafAngle) * (w / 2) * leafDir * d.swing,
         ]}
         rotation={[0, -leafAngle * leafDir * d.swing, 0]}
+        onClick={onClick}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}

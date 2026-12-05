@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
+import { getOrbitControls } from './orbitControls';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -96,6 +97,8 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     e.stopPropagation();
     setDragging(true);
     (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = false;
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
@@ -114,6 +117,8 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     e.stopPropagation();
     setDragging(false);
     (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = true;
   };
 
   return (
@@ -139,6 +144,8 @@ function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
   if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
   wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
   (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = false;
 }
 
 function onWallDrag(e: ThreeEvent<PointerEvent>) {
@@ -163,6 +170,8 @@ function endWallDrag(e: ThreeEvent<PointerEvent>) {
   e.stopPropagation();
   wallDrag = null;
   (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = true;
 }
 
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Scene } from './scene/Scene';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector, useShortcuts } from './ui/Inspector';
+import { HelpOverlay } from './ui/HelpOverlay';
 import { useStore } from './store';
 
 const API = 'http://127.0.0.1:8000/api';
@@ -85,6 +86,7 @@ export default function App() {
         <div className="viewport" id="viewport">
           <Scene />
           <Inspector />
+          <HelpOverlay />
         </div>
         <Toolbar />
       </div>

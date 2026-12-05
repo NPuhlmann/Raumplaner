@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useStore } from '../store';
 import { InteractionPlane, PendingCustomOutline, PendingDimension, SceneSetup } from './InteractionPlane';
@@ -10,6 +11,25 @@ function ViewSync() {
   const viewMode = useStore((s) => s.viewMode);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as any;
+
+  // DEV-only helpers for headless interaction tests
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as any).__worldToScreen = (x: number, z: number) => {
+      const v = new THREE.Vector3(x, 1, z).project(camera);
+      const rect = gl.domElement.getBoundingClientRect();
+      return {
+        x: rect.left + ((v.x + 1) / 2) * rect.width,
+        y: rect.top + ((1 - v.y) / 2) * rect.height,
+      };
+    };
+    (window as any).__cameraPos = () => ({ ...camera.position });
+    return () => {
+      delete (window as any).__worldToScreen;
+      delete (window as any).__cameraPos;
+    };
+  }, [camera, gl]);
   useEffect(() => {
     if (viewMode === 'top') {
       camera.position.set(0.01, 25, 0.01);
