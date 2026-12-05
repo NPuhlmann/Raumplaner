@@ -72,9 +72,9 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     if (!interactive) return;
     dragOffset.current = { dx: d.x - e.point.x, dz: d.z - e.point.z };
     setDragging(true);
-    (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
     const controls = getOrbitControls();
     if (controls) controls.enabled = false;
+    useStore.getState().setDragActive(true);
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -92,12 +92,12 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     }
     update(d.id, { x, z });
   };
-  const onUp = (e: ThreeEvent<PointerEvent>) => {
+  const onUp = (e?: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
-    e.stopPropagation();
+    e?.stopPropagation();
     setDragging(false);
     dragOffset.current = null;
-    (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+    useStore.getState().setDragActive(false);
     const controls = getOrbitControls();
     if (controls) controls.enabled = true;
   };
@@ -111,6 +111,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
+        onPointerOut={onUp}
       >
         <boxGeometry args={[w, DOOR_HEIGHT, 0.06]} />
         <meshStandardMaterial color={color} transparent opacity={0.35} />
@@ -128,6 +129,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
+        onPointerOut={onUp}
       >
         <boxGeometry args={[w, DOOR_HEIGHT, 0.05]} />
         <meshStandardMaterial color={color} transparent opacity={0.9} />

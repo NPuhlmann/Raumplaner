@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -42,6 +42,19 @@ function CaptureBridge() {
   const active = useStore((s) => s.dragActive);
   const hit = useRef(new THREE.Vector3());
   const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  useEffect(() => {
+    if (!active) return;
+    // Safety net: a pointerup/lostpointercapture that never reaches the
+    // canvas (released outside the window, OS gesture, etc.) must not leave
+    // the wall stuck to the cursor.
+    const onUp = () => endWallDrag();
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [active]);
   if (!active) return null;
 
   return (
@@ -49,6 +62,7 @@ function CaptureBridge() {
       position={[0, 1.25, 0]}
       onPointerMove={(e) => {
         e.stopPropagation();
+        if (!wallDrag) return;
         if (!e.ray.intersectPlane(plane.current, hit.current)) return;
         onWallDragMove(hit.current.x, hit.current.z);
       }}
@@ -56,7 +70,6 @@ function CaptureBridge() {
         e.stopPropagation();
         endWallDrag();
       }}
-      onPointerOut={() => endWallDrag()}
     >
       <planeGeometry args={[400, 400]} />
       <meshBasicMaterial visible={false} />
@@ -128,9 +141,9 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     setDragging(true);
-    (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
     const controls = getOrbitControls();
     if (controls) controls.enabled = false;
+    useStore.getState().setDragActive(true);
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
@@ -148,7 +161,7 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     if (!dragging) return;
     e?.stopPropagation();
     setDragging(false);
-    if (e) (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+    useStore.getState().setDragActive(false);
     const controls = getOrbitControls();
     if (controls) controls.enabled = true;
   };
@@ -159,7 +172,6 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerOut={onUp}
     >
       <sphereGeometry args={[HANDLE_SIZE, 16, 16]} />
       <meshStandardMaterial color={dragging ? '#2b6cb0' : '#4f9cf9'} />
@@ -176,7 +188,6 @@ const wallDragHit = new THREE.Vector3();
 function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
   if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
   wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
-  (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
   const controls = getOrbitControls();
   if (controls) controls.enabled = false;
   useStore.getState().setDragActive(true);
