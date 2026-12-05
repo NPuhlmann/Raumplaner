@@ -5,7 +5,7 @@ import App from './App.tsx'
 // DEV-only handle for headless interaction tests
 if (import.meta.env.DEV) {
   import('./store').then(({ useStore }) => {
-    (window as any).__store = useStore;
+    window.__store = useStore;
   });
 }
 

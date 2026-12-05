@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import type { Dimension, Door, Furniture, Plan, Tool, Vec2, Wall } from './types';
+import { dist } from './geometry';
+
+export { dist } from './geometry';
 
 const SNAP_ENDPOINT_DIST = 0.25;
 
@@ -24,11 +27,44 @@ export function snapEndpoint(p: Vec2, excludeId?: string): Vec2 {
 /** Patch accepted by update(): partial fields of any entity type. */
 export type EntityPatch = Partial<Wall> & Partial<Door> & Partial<Dimension> & Partial<Furniture>;
 
+/** Typed patches for the per-entity update helpers (updateWall etc.). */
+export type WallPatch = Partial<Wall>;
+export type DoorPatch = Partial<Door>;
+export type DimensionPatch = Partial<Dimension>;
+export type FurniturePatch = Partial<Furniture>;
+
 let counter = 0;
 export const uid = () => `id-${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
 export const snap = (v: number, grid: number) => Math.round(v / grid) * grid;
-export const dist = (a: Vec2, b: Vec2) => Math.hypot(b.x - a.x, b.z - a.z);
+
+/** Which entity array an id belongs to; gepflegt von allen add/remove/load/clear-Aktionen. */
+type EntityKind = 'wall' | 'door' | 'dimension' | 'furniture';
+const entityIndex = new Map<string, EntityKind>();
+
+function rebuildEntityIndex(p: Plan) {
+  entityIndex.clear();
+  for (const w of p.walls) entityIndex.set(w.id, 'wall');
+  for (const d of p.doors) entityIndex.set(d.id, 'door');
+  for (const dim of p.dimensions) entityIndex.set(dim.id, 'dimension');
+  for (const f of p.furniture) entityIndex.set(f.id, 'furniture');
+}
+
+/** Patch nur das Array, in dem die id laut Index lebt (O(1) statt 4 Scans). */
+function applyPatch(kind: EntityKind, id: string, patch: EntityPatch) {
+  useStore.setState((s) => {
+    switch (kind) {
+      case 'wall':
+        return { walls: s.walls.map((x) => (x.id === id ? { ...x, ...patch } : x)) };
+      case 'door':
+        return { doors: s.doors.map((x) => (x.id === id ? { ...x, ...patch } : x)) };
+      case 'dimension':
+        return { dimensions: s.dimensions.map((x) => (x.id === id ? { ...x, ...patch } : x)) };
+      case 'furniture':
+        return { furniture: s.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)) };
+    }
+  });
+}
 
 interface State extends Plan {
   tool: Tool;
@@ -46,7 +82,11 @@ interface State extends Plan {
   /** true while a wall/door drag is active (enables the capture bridge) */
   dragActive: boolean;
   setDragActive: (v: boolean) => void;
-  selectedId: string | null;
+  /** all currently selected entity ids (multi-selection via rubber band / shift+click) */
+  selectedIds: string[];
+  /** active rubber-band rectangle in world XZ, null when idle */
+  rubberRect: { x0: number; z0: number; x1: number; z1: number } | null;
+  setRubberRect: (r: { x0: number; z0: number; x1: number; z1: number } | null) => void;
   /** temporary in-progress wall while drawing */
   pendingWall: { a: Vec2; b: Vec2 } | null;
   /** in-progress door segment (two clicks) */
@@ -57,7 +97,13 @@ interface State extends Plan {
 
   setTool: (t: Tool) => void;
   setSnap: (v: boolean) => void;
+  /** replace the selection with a single id (null clears) */
   setSelected: (id: string | null) => void;
+  /** shift+click: add/remove an id without dropping the rest */
+  toggleSelected: (id: string) => void;
+  /** replace the selection with a set of ids (rubber band) */
+  setSelectedMany: (ids: string[]) => void;
+  clearSelection: () => void;
   setHoverPoint: (p: Vec2 | null) => void;
   setPendingWall: (w: { a: Vec2; b: Vec2 } | null) => void;
   setPendingDoor: (d: { a: Vec2; b: Vec2 } | null) => void;
@@ -65,9 +111,15 @@ interface State extends Plan {
 
   addWall: (a: Vec2, b: Vec2) => void;
   addDoor: (a: Vec2, b: Vec2) => void;
+  /** insert a door centered at a point with a given orientation (click-insert into a wall) */
+  addDoorAt: (p: Vec2, rot: number, width?: number) => void;
   addDimension: (from: Vec2, to: Vec2, offset: number, label: string) => void;
   addFurniture: (f: Omit<Furniture, 'id'>) => string;
   update: (id: string, patch: EntityPatch) => void;
+  updateWall: (id: string, patch: WallPatch) => void;
+  updateDoor: (id: string, patch: DoorPatch) => void;
+  updateDimension: (id: string, patch: DimensionPatch) => void;
+  updateFurniture: (id: string, patch: FurniturePatch) => void;
   remove: (id: string) => void;
 
   loadPlan: (p: Plan) => void;
@@ -149,65 +201,102 @@ export const useStore = create<State>((set, get) => ({
   setShowLabels: (v) => set({ showLabels: v }),
   dragActive: false,
   setDragActive: (v) => set({ dragActive: v }),
-  selectedId: null,
+  selectedIds: [],
+  rubberRect: null,
+  setRubberRect: (r) => set({ rubberRect: r }),
   pendingWall: null,
   pendingDoor: null,
   pendingDim: null,
   hoverPoint: null,
 
-  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedId: null, dragActive: false }),
+  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedIds: [], dragActive: false }),
   setSnap: (v) => set({ snapEnabled: v }),
-  setSelected: (id) => set({ selectedId: id }),
+  setSelected: (id) => set({ selectedIds: id ? [id] : [] }),
+  toggleSelected: (id) =>
+    set((s) => ({
+      selectedIds: s.selectedIds.includes(id) ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id],
+    })),
+  setSelectedMany: (ids) => set({ selectedIds: ids }),
+  clearSelection: () => set({ selectedIds: [] }),
   setHoverPoint: (p) => set({ hoverPoint: p }),
   setPendingWall: (w) => set({ pendingWall: w }),
   setPendingDoor: (d) => set({ pendingDoor: d }),
   setPendingDim: (p) => set({ pendingDim: p }),
 
-  addWall: (a, b) =>
-    set((s) => ({ walls: [...s.walls, { id: uid(), a, b }], pendingWall: null })),
+  addWall: (a, b) => {
+    const id = uid();
+    entityIndex.set(id, 'wall');
+    set((s) => ({ walls: [...s.walls, { id, a, b }], pendingWall: null }));
+  },
 
   addDoor: (a, b) => {
     const width = dist(a, b);
     const rot = Math.atan2(b.z - a.z, b.x - a.x);
+    const id = uid();
+    entityIndex.set(id, 'door');
     set((s) => ({
       doors: [
         ...s.doors,
-        { id: uid(), x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rot, width, swing: 1 as const, hinge: 'start' as const },
+        { id, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rot, width, swing: 1 as const, hinge: 'start' as const },
       ],
       pendingDoor: null,
     }));
   },
 
-  addDimension: (from, to, offset, label) =>
-    set((s) => ({ dimensions: [...s.dimensions, { id: uid(), from, to, offset, label }] })),
+  addDimension: (from, to, offset, label) => {
+    const id = uid();
+    entityIndex.set(id, 'dimension');
+    set((s) => ({ dimensions: [...s.dimensions, { id, from, to, offset, label }] }));
+  },
+
+  addDoorAt: (p, rot, width = 0.9) => {
+    const id = uid();
+    entityIndex.set(id, 'door');
+    set((s) => ({
+      doors: [
+        ...s.doors,
+        { id, x: p.x, z: p.z, rot, width: Math.max(0.4, width), swing: 1 as const, hinge: 'start' as const },
+      ],
+    }));
+  },
 
   addFurniture: (f) => {
     const id = uid();
-    set((s) => ({ furniture: [...s.furniture, { ...f, id }], selectedId: id, tool: 'select' }));
+    entityIndex.set(id, 'furniture');
+    set((s) => ({ furniture: [...s.furniture, { ...f, id }], selectedIds: [id], tool: 'select' }));
     return id;
   },
 
-  update: (id, patch) =>
-    set((s) => ({
-      walls: s.walls.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-      doors: s.doors.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-      dimensions: s.dimensions.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-      furniture: s.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-    })),
+  update: (id, patch) => {
+    const kind = entityIndex.get(id);
+    if (kind) applyPatch(kind, id, patch);
+  },
+  updateWall: (id, patch) => applyPatch('wall', id, patch),
+  updateDoor: (id, patch) => applyPatch('door', id, patch),
+  updateDimension: (id, patch) => applyPatch('dimension', id, patch),
+  updateFurniture: (id, patch) => applyPatch('furniture', id, patch),
 
-  remove: (id) =>
+  remove: (id) => {
+    entityIndex.delete(id);
     set((s) => ({
       walls: s.walls.filter((x) => x.id !== id),
       doors: s.doors.filter((x) => x.id !== id),
       dimensions: s.dimensions.filter((x) => x.id !== id),
       furniture: s.furniture.filter((x) => x.id !== id),
-      selectedId: s.selectedId === id ? null : s.selectedId,
-    })),
+      selectedIds: s.selectedIds.filter((x) => x !== id),
+    }));
+  },
 
-  loadPlan: (p) => set({ ...p, doors: migrateDoors(p.doors, p.walls), selectedId: null, pendingWall: null, pendingDoor: null, pendingDim: null }),
+  loadPlan: (p) => {
+    rebuildEntityIndex(p);
+    set({ ...p, doors: migrateDoors(p.doors, p.walls), selectedIds: [], pendingWall: null, pendingDoor: null, pendingDim: null });
+  },
   getPlan: () => {
     const { walls, doors, dimensions, furniture } = get();
     return { walls, doors, dimensions, furniture };
   },
-  clearAll: () => set({ walls: [], doors: [], dimensions: [], furniture: [], selectedId: null }),
+  clearAll: () => {
+    entityIndex.clear();
+    set({ walls: [], doors: [], dimensions: [], furniture: [], selectedIds: [] });
+  },
 }));

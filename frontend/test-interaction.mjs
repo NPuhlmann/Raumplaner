@@ -19,7 +19,7 @@ await sleep(400);
 let p = await page.evaluate(() => window.__worldToScreen(0, -2));
 await page.mouse.click(p.x, p.y); await sleep(250);
 let st = await page.evaluate(() => window.__store.getState());
-console.log('T1 wall select:', st.selectedId ? 'PASS' : 'FAIL');
+console.log('T1 wall select:', st.selectedIds.length === 1 ? 'PASS' : 'FAIL');
 
 // T2 wall drag pure-Z + camera static
 const camBefore = await page.evaluate(() => window.__cameraPos());
@@ -38,7 +38,7 @@ await page.evaluate(() => { const s = window.__store.getState(); s.clearAll(); s
 await sleep(400);
 p = await page.evaluate(() => window.__worldToScreen(0, 0));
 await page.mouse.click(p.x, p.y); await sleep(300);
-st = await page.evaluate(() => ({ sel: window.__store.getState().selectedId, inspector: !!document.querySelector('.inspector .tool-btn.danger') }));
+st = await page.evaluate(() => ({ sel: window.__store.getState().selectedIds, inspector: !!document.querySelector('.inspector .tool-btn.danger') }));
 console.log('T3 door select+inspector:', st.sel && st.inspector ? 'PASS' : 'FAIL');
 
 // T4 delete door via button

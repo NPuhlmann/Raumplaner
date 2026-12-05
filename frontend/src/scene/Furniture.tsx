@@ -1,10 +1,9 @@
-import {} from 'react';
 import { Edges, Html } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
-import { getOrbitControls } from './orbitControls';
-import { useStore, snap } from '../store';
+import { useStore } from '../store';
 import { overlappingIds } from '../geometry';
+import { DRAG_DELTA_PX, startGroupDrag } from './drag';
 import type { Furniture } from '../types';
 
 export function FurnitureLayer() {
@@ -19,53 +18,31 @@ export function FurnitureLayer() {
   );
 }
 
-/* ---------- furniture drag via capture bridge (same pattern as walls) ---------- */
-
-let furnDrag: { id: string; dx: number; dz: number } | null = null;
-
-export function startFurnDrag(id: string, px: number, pz: number) {
-  const f = useStore.getState().furniture.find((x) => x.id === id);
-  if (!f) return;
-  furnDrag = { id, dx: f.x - px, dz: f.z - pz };
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = false;
-  useStore.getState().setDragActive(true);
-}
-
-export function moveFurnDrag(wx: number, wz: number) {
-  if (!furnDrag) return;
-  const { snapEnabled, gridSize, update } = useStore.getState();
-  let x = wx + furnDrag.dx;
-  let z = wz + furnDrag.dz;
-  if (snapEnabled) {
-    x = snap(x, gridSize);
-    z = snap(z, gridSize);
-  }
-  update(furnDrag.id, { x, z });
-}
-
-export function endFurnDrag() {
-  if (!furnDrag) return;
-  furnDrag = null;
-  useStore.getState().setDragActive(false);
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = true;
-}
-
 function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean }) {
-  const selectedId = useStore((s) => s.selectedId);
+  const selectedIds = useStore((s) => s.selectedIds);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
+  const toggleSelected = useStore((s) => s.toggleSelected);
   const showLabels = useStore((s) => s.showLabels);
-  const selected = selectedId === f.id;
+  const selected = selectedIds.includes(f.id);
 
   const edgeColor = overlapping ? '#e03030' : '#000000';
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (tool !== 'select' || e.button !== 0) return;
+    e.stopPropagation();
+    // shift+click only toggles the selection (handled in onClick); otherwise
+    // start a group drag of the whole current selection
+    if (!e.shiftKey) startGroupDrag(f.id, e.point.x, e.point.z, e.shiftKey);
+  };
+
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (tool !== 'select') return;
     e.stopPropagation();
-    setSelected(f.id);
-    startFurnDrag(f.id, e.point.x, e.point.z);
+    if ((e.delta ?? 0) > DRAG_DELTA_PX) return; // was a drag, not a click
+    // keep the inspector open on plain left click; shift+click adds/removes
+    if (e.shiftKey) toggleSelected(f.id);
+    else setSelected(f.id);
   };
 
   return (
@@ -74,6 +51,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
       <mesh
         position={[0, f.h / 2, 0]}
         onPointerDown={onPointerDown}
+        onClick={onClick}
         castShadow
         receiveShadow
       >
@@ -125,7 +103,4 @@ function kindColor(kind: Furniture['kind']): string {
     case 'schrank': return '#9a8a7a';
     default: return '#cccccc';
   }
-}
-export function isFurnDragging(): boolean {
-  return furnDrag !== null;
 }

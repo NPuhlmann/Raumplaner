@@ -1,10 +1,10 @@
 import { furnitureDefaults, useStore } from '../store';
-import type { FurnitureKind } from '../types';
+import type { FurnitureKind, Tool } from '../types';
 
-const TOOLS: { id: string; label: string; hint: string }[] = [
-  { id: 'select', label: '↖ Auswählen', hint: 'Möbel & Wände anklicken & verschieben. Ausgewählte Wände: blaue Kugeln an den Endpunkten verschieben (Länge/Winkel ändern) oder ganze Wand am Körper ziehen. Entf = löschen.' },
-  { id: 'wall', label: '▬ Wand', hint: 'Klick = Wandstart, zweiter Klick = Wandende. Rechtsklick/ESC bricht ab.' },
-  { id: 'door', label: '🚪 Tür', hint: 'Zwei Klicks = Türbreite (dockt an Wandenden). Im Auswähl-Modus verschiebbar; Öffnungsrichtung (links/rechts), Scharnier und Breite im Inspektor.' },
+const TOOLS: { id: Tool; label: string; hint: string }[] = [
+  { id: 'select', label: '↖ Auswählen', hint: 'Klick wählt aus & hält das Eigenschaften-Panel offen. Drag auf freiem Boden = Gummiband-Mehrfachauswahl, Shift+Klick fügt hinzu, gemeinsam Verschiebbar. Ausgewählte Wand: Endpunkte (blau), Knick-Punkte (orange, Doppelklick entfernt) und Segmentmitte (hellblau = Knick einfügen) ziehen. Entf = löschen.' },
+  { id: 'wall', label: '▬ Wand', hint: 'Drag = Wand von Start bis Loslassen (Länge wird beschriftet). Alternativ zwei Klicks (Start, Ende). ESC bricht ab.' },
+  { id: 'door', label: '🚪 Tür', hint: 'Klick in Wandnähe (≤ 0,5 m) fügt eine Tür an dieser Stelle ein (0,90 m, entlang der Wand). Sonst zwei Klicks = freie Türbreite. Im Auswähl-Modus verschiebbar; Öffnungsrichtung, Scharnier und Breite im Inspektor.' },
   { id: 'dimension', label: '↔ Maß', hint: 'Zwei Klicks für eine Maßlinie (Abstand). Label im Inspektoren-Feld änderbar.' },
   { id: 'furniture', label: '🪑 Möbel', hint: 'Klick platziert das gewählte Möbel an der Position.' },
   { id: 'custom', label: '✏ Eigene Form', hint: 'Umriss zeichnen (Klicks) mit Rechtsklick/ESC abschließen, dann Größe im Inspektoren.' },
@@ -38,7 +38,7 @@ export function Toolbar() {
           <button
             key={t.id}
             className={`tool-btn ${tool === t.id ? 'active' : ''}`}
-            onClick={() => setTool(t.id as any)}
+            onClick={() => setTool(t.id)}
             title={t.hint}
           >
             {t.label}

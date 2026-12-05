@@ -4,7 +4,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
   {
     title: '🧭 Ansicht',
     items: [
-      ['Drehen', 'Linke Maustaste / Zwei-Finger-Ziehen auf freiem Boden'],
+      ['Drehen', 'Linke Maustaste auf freiem Boden (im ↖- und ▬-Modus zeichnet/zieht man dort stattdessen Auswahlrechteck bzw. Wand)'],
       ['Zoomen', 'Scrollrad / Knebel — sanft begrenzt'],
       ['Verschieben (Pan)', 'Rechte Maustaste / Zwei-Finger-Ziehen'],
       ['Vogel- / Schrägansicht', 'Button in der Toolbar unten rechts umschalten'],
@@ -13,19 +13,22 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
   {
     title: '▬ Wände',
     items: [
-      ['Zeichnen', 'Wand-Tool: 1. Klick = Start, 2. Klick = Ende. Endpunkte docken automatisch an vorhandene Wandenden an (≤ 25 cm).'],
-      ['Länge ändern', 'Wand anklicken → Impektor: „Länge (m)" oder Exakte Endpunkte X/Z eintippen.'],
+      ['Zeichnen (Drag)', 'Wand-Tool: Maustaste drücken, bis zum Ende ziehen, loslassen — die Wand entsteht direkt. Endpunkte docken automatisch an vorhandene Wandenden an (≤ 25 cm).'],
+      ['Zeichnen (Klicks)', 'Wand-Tool: 1. Klick = Start, 2. Klick = Ende (alternativ zum Drag).'],
+      ['Knick einfügen', '↖-Tool: Wand anklicken → hellblaues Kästchen in der Segmentmitte greifen und ziehen. Doppelklick auf einen orangefarbenen Knick-Punkt entfernt ihn wieder.'],
+      ['Länge ändern', 'Wand anklicken → Inspektor: „Länge gesamt (m)" (skaliert die ganze Wand) oder exakte Endpunkte X/Z eintippen; blaue Kugeln an den Endpunkten ziehen.'],
       ['Winkel ändern', 'An Nachbarwand: „Winkel zu Nachbarwand (°)". frei: „Winkel Richtung (°)" + Drehpunkt wählen.'],
-      ['Verschieben', 'Impektor-Tool ↖: ganze Wand am Körper ziehen oder blaue Kugeln an den Endpunkten.'],
+      ['Verschieben', '↖-Tool: ganze Wand am Körper ziehen.'],
       ['Löschen', 'Wand anklicken → „Löschen" im Inspektor oder Entf-Taste.'],
     ],
   },
   {
     title: '🚪 Türen',
     items: [
-      ['Platzieren', 'Tür-Tool: zwei Klicks = Türbreite. Der erste Klick dockt an einen Wandendpunkt an — danach einfach die nächste Wand daneben zeichnen.'],
+      ['Platzieren (Klick)', 'Tür-Tool: Klick in Wandnähe (≤ 0,5 m) fügt sofort eine 0,90-m-Tür an dieser Stelle ein, ausgerichtet entlang der Wand.'],
+      ['Platzieren (frei)', 'Tür-Tool abseits von Wänden: zwei Klicks = Türbreite (dockt an Wandenden an).'],
       ['Verschieben', '↖-Tool: Tür greifen und ziehen (Raster-Snap).'],
-      ['Öffnung', 'Impektor: „Öffnet nach" (links/rechts), „Scharnier" (Start-/Endseite), Breite und Ausrichtung (°).'],
+      ['Öffnung', 'Inspektor: „Öffnet nach" (links/rechts), „Scharnier" (Start-/Endseite), Breite und Ausrichtung (°).'],
       ['Löschen', 'Tür anklicken → „Löschen" oder Entf.'],
     ],
   },
@@ -41,15 +44,26 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
     items: [
       ['Platzieren', 'Möbel-Tool: Sofa, Tisch, Stuhl, Sessel, Stehlampe, Bett, Schrank — reale Maße in Metern, maßstabsgetreu im Raum.'],
       ['Eigene Form', '✏ Eigene Form: Umriss per Klicks zeichnen, „Abschließen", dann Größe/Höhe im Inspektor.'],
+      ['Panel bei Klick', '↖-Tool: Linksklick auf ein Möbel öffnet das Eigenschaften-Panel und lässt es offen (auch wenn die Maus weiterfährt).'],
       ['Verschieben', '↖-Tool: greifen und ziehen.'],
       ['Beschriften', 'Jedes Möbel trägt eine Beschriftung + Maßangabe (B × T × H), editierbar im Inspektor.'],
       ['Überlappung', 'Überschneiden sich zwei Gegenstände, werden ihre Kanten ROT — sonst schwarz.'],
     ],
   },
   {
+    title: '✨ Mehrfachauswahl (↖-Tool)',
+    items: [
+      ['Gummiband', 'Auf freiem Boden ziehen = blaues Auswahlrechteck. Alles, was das Rechteck berührt, wird ausgewählt (Wände, Türen, Maße, Möbel).'],
+      ['Shift + Klick', 'Fügt einzelne Objekte/Wände zur Auswahl hinzu bzw. entfernt sie wieder.'],
+      ['Gemeinsam verschieben', 'Eines der ausgewählten Objekte greifen und ziehen — alle bewegen sich mit, Abstände und Winkel bleiben erhalten.'],
+      ['Gemeinsam drehen', 'Im Inspektor bei Mehrfachauswahl: „Alle drehen" rotiert jedes ausgewählte Objekt um den Winkel.'],
+      ['Alles löschen', 'Entf oder „Alle löschen" im Inspektor.'],
+    ],
+  },
+  {
     title: '⌨️ Tasten & Sonstiges',
     items: [
-      ['Entf', 'Löscht das ausgewählte Objekt.'],
+      ['Entf', 'Löscht alle ausgewählten Objekte.'],
       ['ESC', 'Bricht laufende Aktionen ab (Wand, Tür, Maß, Form) und hebt die Auswahl auf.'],
       ['Raster-Snap', '10-cm-Raster, per Checkbox in der Toolbar abschaltbar. Wand-Andocking funktioniert unabhängig davon.'],
       ['Beschriftungen', 'Checkbox „Beschriftungen einblenden" in der Toolbar blendet alle Maß-/Möbel-/Tür-Labels aus oder ein.'],

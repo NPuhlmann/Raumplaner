@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Scene } from './scene/Scene';
 import { Toolbar } from './ui/Toolbar';
-import { Inspector, useShortcuts } from './ui/Inspector';
+import { Inspector } from './ui/Inspector';
+import { useShortcuts } from './ui/useShortcuts';
 import { HelpOverlay } from './ui/HelpOverlay';
 import { useStore } from './store';
 
@@ -69,7 +70,7 @@ export default function App() {
         <div className="project-controls">
           <input
             value={project}
-            onChange={(e) => setProject(e.target.value.replace(/[^\w\-\.]/g, ''))}
+            onChange={(e) => setProject(e.target.value.replace(/[^\w\-.]/g, ''))}
             title="Projektname"
           />
           <button className="tool-btn" onClick={saveNow}>💾 Speichern</button>

@@ -1,0 +1,222 @@
+import { useStore, snap, snapEndpoint, dist } from '../store';
+import { getOrbitControls } from './orbitControls';
+import { idsInRect, normalizeRect } from '../geometry';
+import type { Vec2 } from '../types';
+
+/** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
+export const DRAG_DELTA_PX = 6;
+
+/**
+ * Unified pointer-drag state for the scene. Exactly one drag is active at a
+ * time; the CaptureBridge (Walls.tsx) feeds world coordinates into
+ * moveDrag() so drags keep working after the pointer leaves the mesh.
+ *
+ * kinds:
+ *  - group:    move all selected entities together (relative offsets kept)
+ *  - point:    drag a wall endpoint ('a'/'b') or an interior kink point (index)
+ *  - wallDraw: press-drag-release creates a wall (wall tool)
+ *  - rubber:   rubber-band selection rectangle (select tool)
+ */
+
+type DragItem =
+  | { type: 'furniture' | 'door'; id: string; x: number; z: number }
+  | { type: 'wall'; id: string; a: Vec2; b: Vec2 };
+
+type Drag =
+  | { kind: 'group'; anchorId: string; sx: number; sz: number; shift: boolean; items: DragItem[] }
+  | { kind: 'point'; wallId: string; which: 'a' | 'b' | number }
+  | { kind: 'wallDraw'; a: Vec2; down: Vec2; fromPending: boolean }
+  | { kind: 'rubber'; x0: number; z0: number; x1: number; z1: number; shift: boolean };
+
+let drag: Drag | null = null;
+let last: Vec2 = { x: 0, z: 0 };
+/** set when a rubber-band drag just ended, so the following plane click doesn't clear the new selection */
+let clickSuppressed = false;
+
+export function isDragging(): boolean {
+  return drag !== null;
+}
+
+export function consumeClickSuppressed(): boolean {
+  const v = clickSuppressed;
+  clickSuppressed = false;
+  return v;
+}
+
+function begin() {
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = false;
+  useStore.getState().setDragActive(true);
+}
+
+function finish() {
+  drag = null;
+  useStore.getState().setDragActive(false);
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = true;
+}
+
+function snapPt(p: Vec2): Vec2 {
+  const { snapEnabled, gridSize } = useStore.getState();
+  return snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p;
+}
+
+/* ---------- group drag (move whole selection) ---------- */
+
+export function startGroupDrag(anchorId: string, px: number, pz: number, shift: boolean) {
+  const s = useStore.getState();
+  let ids = s.selectedIds;
+  if (!ids.includes(anchorId)) {
+    ids = [anchorId];
+    s.setSelected(anchorId);
+  }
+  const items: DragItem[] = [];
+  for (const id of ids) {
+    const f = s.furniture.find((x) => x.id === id);
+    if (f) items.push({ type: 'furniture', id, x: f.x, z: f.z });
+    const d = s.doors.find((x) => x.id === id);
+    if (d) items.push({ type: 'door', id, x: d.x, z: d.z });
+    const w = s.walls.find((x) => x.id === id);
+    if (w) items.push({ type: 'wall', id, a: { ...w.a }, b: { ...w.b } });
+  }
+  if (items.length === 0) return;
+  drag = { kind: 'group', anchorId, sx: px, sz: pz, shift, items };
+  last = { x: px, z: pz };
+  begin();
+}
+
+/* ---------- wall point drag (endpoint or kink) ---------- */
+
+export function startPointDrag(wallId: string, which: 'a' | 'b' | number, px: number, pz: number) {
+  drag = { kind: 'point', wallId, which };
+  last = { x: px, z: pz };
+  begin();
+}
+
+/* ---------- wall draw (press-drag-release) ---------- */
+
+export function startWallDraw(px: number, pz: number) {
+  const s = useStore.getState();
+  const down = snapEndpoint(snapPt({ x: px, z: pz }));
+  const pending = s.pendingWall;
+  drag = { kind: 'wallDraw', a: pending ? { ...pending.a } : down, down, fromPending: pending !== null };
+  last = down;
+  begin();
+}
+
+/* ---------- rubber-band selection ---------- */
+
+export function startRubber(px: number, pz: number, shift: boolean) {
+  const p = snapPt({ x: px, z: pz });
+  clickSuppressed = false; // a fresh press invalidates any stale suppression flag
+  drag = { kind: 'rubber', x0: p.x, z0: p.z, x1: p.x, z1: p.z, shift };
+  last = p;
+  begin();
+}
+
+/* ---------- move / end ---------- */
+
+export function moveDrag(wx: number, wz: number) {
+  if (!drag) return;
+  const d = drag;
+  const s = useStore.getState();
+  let p: Vec2 = { x: wx, z: wz };
+  if (s.snapEnabled) p = { x: snap(p.x, s.gridSize), z: snap(p.z, s.gridSize) };
+  last = p;
+
+  if (d.kind === 'group') {
+    let dx = wx - d.sx;
+    let dz = wz - d.sz;
+    if (s.snapEnabled) {
+      dx = snap(dx, s.gridSize);
+      dz = snap(dz, s.gridSize);
+    }
+    for (const it of d.items) {
+      if (it.type === 'wall') {
+        s.updateWall(it.id, {
+          a: { x: it.a.x + dx, z: it.a.z + dz },
+          b: { x: it.b.x + dx, z: it.b.z + dz },
+        });
+      } else {
+        s.update(it.id, { x: it.x + dx, z: it.z + dz });
+      }
+    }
+    return;
+  }
+
+  if (d.kind === 'point') {
+    let pt = p;
+    if (d.which === 'a' || d.which === 'b') {
+      pt = snapEndpoint(pt, d.wallId);
+      s.updateWall(d.wallId, d.which === 'a' ? { a: pt } : { b: pt });
+    } else {
+      const w = s.walls.find((x) => x.id === d.wallId);
+      if (!w) return;
+      const pts = (w.points ?? []).map((old, i) => (i === d.which ? pt : old));
+      s.updateWall(d.wallId, { points: pts.length ? pts : undefined });
+    }
+    return;
+  }
+
+  if (d.kind === 'wallDraw') {
+    const b = snapEndpoint(p);
+    s.setPendingWall({ a: d.a, b });
+    s.setHoverPoint(b);
+    return;
+  }
+
+  if (d.kind === 'rubber') {
+    d.x1 = p.x;
+    d.z1 = p.z;
+    s.setRubberRect({ x0: d.x0, z0: d.z0, x1: p.x, z1: p.z });
+    return;
+  }
+}
+
+export function endDrag() {
+  if (!drag) return;
+  const d = drag;
+  const s = useStore.getState();
+
+  if (d.kind === 'wallDraw') {
+    const up = last;
+    if (dist(up, d.a) > 0.05) {
+      s.addWall(d.a, snapEndpoint(up));
+    } else if (d.fromPending) {
+      // plain click while a pending wall exists: complete or cancel it
+      if (dist(d.down, d.a) > 0.05) s.addWall(d.a, snapEndpoint(d.down));
+      else s.setPendingWall(null);
+    } else {
+      // plain click: start the two-click wall flow
+      const p = snapEndpoint(d.down);
+      s.setPendingWall({ a: p, b: p });
+    }
+    finish();
+    return;
+  }
+
+  if (d.kind === 'rubber') {
+    s.setRubberRect(null);
+    clickSuppressed = true;
+    const r = normalizeRect({ x: d.x0, z: d.z0 }, last);
+    if (r.maxX - r.minX < 0.05 && r.maxZ - r.minZ < 0.05) {
+      // treated as a click on empty floor
+      if (!d.shift) s.clearSelection();
+    } else {
+      const hits = idsInRect(s.getPlan(), r);
+      if (d.shift) s.setSelectedMany([...new Set([...s.selectedIds, ...hits])]);
+      else s.setSelectedMany(hits);
+    }
+    finish();
+    return;
+  }
+
+  if (d.kind === 'group') {
+    // click (no movement) on an already-selected item collapses the selection to it
+    if (!d.shift && dist(last, { x: d.sx, z: d.sz }) <= 0.05 && s.selectedIds.length > 1) {
+      s.setSelected(d.anchorId);
+    }
+  }
+
+  finish();
+}

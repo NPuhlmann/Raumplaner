@@ -1,4 +1,4 @@
-import type { Furniture, Vec2 } from './types';
+import type { Furniture, Plan, Vec2, Wall } from './types';
 
 /** Corners of a rotated rectangle (OBB), in world XZ coordinates. */
 export function obbCorners(f: Pick<Furniture, 'x' | 'z' | 'w' | 'd' | 'rot'>): Vec2[] {
@@ -83,4 +83,156 @@ export function closestOnSegment(p: Vec2, a: Vec2, b: Vec2): { t: number; point:
   return { t, point, distance: dist(p, point) };
 }
 
-const dist = (a: Vec2, b: Vec2) => Math.hypot(b.x - a.x, b.z - a.z);
+export const dist = (a: Vec2, b: Vec2) => Math.hypot(b.x - a.x, b.z - a.z);
+
+/* ---------- walls as polylines (a -> ...points -> b) ---------- */
+
+/** All vertices of a wall in order: [a, ...interior points, b]. */
+export function wallPoints(w: Wall): Vec2[] {
+  return [w.a, ...(w.points ?? []), w.b];
+}
+
+/** Total length of a (possibly kinked) wall. */
+export function wallLength(w: Wall): number {
+  const pts = wallPoints(w);
+  let len = 0;
+  for (let i = 0; i + 1 < pts.length; i++) len += dist(pts[i], pts[i + 1]);
+  return len;
+}
+
+/** Scale a (possibly kinked) wall from endpoint a so its total length becomes newLen. */
+export function scaleWall(w: Wall, newLen: number): Pick<Wall, 'a' | 'b' | 'points'> {
+  const pts = wallPoints(w);
+  const cur = wallLength(w);
+  if (cur === 0 || newLen <= 0) return { a: w.a, b: w.b, points: w.points };
+  const f = newLen / cur;
+  const scaled = pts.map((p) => ({ x: w.a.x + (p.x - w.a.x) * f, z: w.a.z + (p.z - w.a.z) * f }));
+  const interior = scaled.slice(1, -1);
+  return { a: scaled[0], b: scaled[scaled.length - 1], points: interior.length ? interior : undefined };
+}
+
+/** Rotate a wall around its own midpoint by rad (keeps length, changes direction). */
+export function rotateWall(w: Wall, rad: number): Pick<Wall, 'a' | 'b' | 'points'> {
+  const pts = wallPoints(w);
+  const cx = (w.a.x + w.b.x) / 2;
+  const cz = (w.a.z + w.b.z) / 2;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const rot = (p: Vec2): Vec2 => {
+    const dx = p.x - cx;
+    const dz = p.z - cz;
+    return { x: cx + dx * c - dz * s, z: cz + dx * s + dz * c };
+  };
+  const scaled = pts.map(rot);
+  const interior = scaled.slice(1, -1);
+  return { a: scaled[0], b: scaled[scaled.length - 1], points: interior.length ? interior : undefined };
+}
+
+/* ---------- doors: closest point on any wall segment ---------- */
+
+export interface WallHit {
+  wall: Wall;
+  /** closest point on the wall polyline */
+  point: Vec2;
+  /** direction of the wall segment at that point, radians */
+  angle: number;
+  /** length of that segment */
+  segLen: number;
+  distance: number;
+}
+
+/** Closest point on any wall polyline within maxDist of p. */
+export function closestOnWalls(p: Vec2, walls: Wall[], maxDist: number): WallHit | null {
+  let best: WallHit | null = null;
+  for (const w of walls) {
+    const pts = wallPoints(w);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const hit = closestOnSegment(p, pts[i], pts[i + 1]);
+      if (hit.distance <= maxDist && (!best || hit.distance < best.distance)) {
+        const segLen = dist(pts[i], pts[i + 1]);
+        best = {
+          wall: w,
+          point: hit.point,
+          angle: segLen > 0 ? Math.atan2(pts[i + 1].z - pts[i].z, pts[i + 1].x - pts[i].x) : 0,
+          segLen,
+          distance: hit.distance,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+/* ---------- rubber-band selection rectangles (world XZ) ---------- */
+
+export interface Rect {
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
+export function normalizeRect(a: Vec2, b: Vec2): Rect {
+  return {
+    minX: Math.min(a.x, b.x),
+    minZ: Math.min(a.z, b.z),
+    maxX: Math.max(a.x, b.x),
+    maxZ: Math.max(a.z, b.z),
+  };
+}
+
+export function pointInRect(p: Vec2, r: Rect): boolean {
+  return p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ;
+}
+
+function segsIntersect(a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): boolean {
+  const d = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+  const d1 = d(b1, b2, a1);
+  const d2 = d(b1, b2, a2);
+  const d3 = d(a1, a2, b1);
+  const d4 = d(a1, a2, b2);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+
+/** True if segment a-b touches or crosses the rect. */
+export function segmentIntersectsRect(a: Vec2, b: Vec2, r: Rect): boolean {
+  if (pointInRect(a, r) || pointInRect(b, r)) return true;
+  const c: Vec2[] = [
+    { x: r.minX, z: r.minZ },
+    { x: r.maxX, z: r.minZ },
+    { x: r.maxX, z: r.maxZ },
+    { x: r.minX, z: r.maxZ },
+  ];
+  for (let i = 0; i < 4; i++) {
+    if (segsIntersect(a, b, c[i], c[(i + 1) % 4])) return true;
+  }
+  return false;
+}
+
+/** Ids of all plan entities touched by the rect (furniture, walls, doors, dimensions). */
+export function idsInRect(plan: Plan, r: Rect): string[] {
+  const ids: string[] = [];
+  for (const f of plan.furniture) {
+    if (pointInRect({ x: f.x, z: f.z }, r) || obbCorners(f).some((c) => pointInRect(c, r))) ids.push(f.id);
+  }
+  for (const w of plan.walls) {
+    const pts = wallPoints(w);
+    if (pts.some((p) => pointInRect(p, r))) {
+      ids.push(w.id);
+      continue;
+    }
+    for (let i = 0; i + 1 < pts.length; i++) {
+      if (segmentIntersectsRect(pts[i], pts[i + 1], r)) {
+        ids.push(w.id);
+        break;
+      }
+    }
+  }
+  for (const d of plan.doors) {
+    if (pointInRect({ x: d.x, z: d.z }, r)) ids.push(d.id);
+  }
+  for (const dim of plan.dimensions) {
+    if (pointInRect(dim.from, r) || pointInRect(dim.to, r) || segmentIntersectsRect(dim.from, dim.to, r)) ids.push(dim.id);
+  }
+  return ids;
+}

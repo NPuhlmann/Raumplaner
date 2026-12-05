@@ -2,16 +2,18 @@ import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore, snap } from '../store';
-import { getOrbitControls } from './orbitControls';
+import { wallPoints } from '../geometry';
+import { DRAG_DELTA_PX, startGroupDrag } from './drag';
 import type { Door, Dimension, Wall } from '../types';
 
 const DOOR_HEIGHT = 2.1;
 
 export function Doors() {
   const doors = useStore((s) => s.doors);
-  const selectedId = useStore((s) => s.selectedId);
+  const selectedIds = useStore((s) => s.selectedIds);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
+  const toggleSelected = useStore((s) => s.toggleSelected);
 
   return (
     <group>
@@ -19,9 +21,12 @@ export function Doors() {
         <DoorMesh
           key={d.id}
           door={d}
-          selected={selectedId === d.id}
+          selected={selectedIds.includes(d.id)}
           interactive={tool === 'select'}
-          onSelect={() => setSelected(d.id)}
+          onSelect={(e) => {
+            if (e.shiftKey) toggleSelected(d.id);
+            else setSelected(d.id);
+          }}
         />
       ))}
     </group>
@@ -32,7 +37,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   door: Door;
   selected: boolean;
   interactive: boolean;
-  onSelect: () => void;
+  onSelect: (e: ThreeEvent<MouseEvent>) => void;
 }) {
   const showLabels = useStore((s) => s.showLabels);
   const color = selected ? '#4f9cf9' : '#c88a3c';
@@ -58,14 +63,15 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
-    onSelect();
-    if (!interactive) return;
-    startDoorDrag(d.id, e.point.x, e.point.z);
+    if (!interactive || e.shiftKey) return;
+    startGroupDrag(d.id, e.point.x, e.point.z, e.shiftKey);
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    onSelect();
+    if ((e.delta ?? 0) > DRAG_DELTA_PX) return; // was a drag, not a click
+    onSelect(e);
   };
 
   return (
@@ -134,9 +140,10 @@ export function PendingDoor() {
 export function Dimensions() {
   const dimensions = useStore((s) => s.dimensions);
   const showLabels = useStore((s) => s.showLabels);
-  const selectedId = useStore((s) => s.selectedId);
+  const selectedIds = useStore((s) => s.selectedIds);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
+  const toggleSelected = useStore((s) => s.toggleSelected);
 
   return (
     <group>
@@ -148,9 +155,16 @@ export function Dimensions() {
         const p1 = { x: dim.from.x + nx * dim.offset, z: dim.from.z + nz * dim.offset };
         const p2 = { x: dim.to.x + nx * dim.offset, z: dim.to.z + nz * dim.offset };
         const mid = { x: (p1.x + p2.x) / 2, z: (p1.z + p2.z) / 2 };
-        const selected = selectedId === dim.id;
+        const selected = selectedIds.includes(dim.id);
         const color = selected ? '#4f9cf9' : '#e05a5a';
         const tick = 0.12;
+
+        const onLineClick = (e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          if ((e.delta ?? 0) > DRAG_DELTA_PX) return;
+          if (e.shiftKey) toggleSelected(dim.id);
+          else setSelected(dim.id);
+        };
 
         return (
           <group key={dim.id}>
@@ -158,7 +172,13 @@ export function Dimensions() {
             <Line points={[[dim.from.x, 0.02, dim.from.z], [p1.x, 0.02, p1.z]]} color={color} lineWidth={1} dashed dashSize={0.08} gapSize={0.05} />
             <Line points={[[dim.to.x, 0.02, dim.to.z], [p2.x, 0.02, p2.z]]} color={color} lineWidth={1} dashed dashSize={0.08} gapSize={0.05} />
             {/* main line + ticks */}
-            <Line points={[[p1.x, 0.02, p1.z], [p2.x, 0.02, p2.z]]} color={color} lineWidth={2} onClick={tool === 'select' ? (e) => { e.stopPropagation(); setSelected(dim.id); } : undefined} />
+            <Line
+              points={[[p1.x, 0.02, p1.z], [p2.x, 0.02, p2.z]]}
+              color={color}
+              lineWidth={2}
+              onClick={tool === 'select' ? onLineClick : undefined}
+              onPointerDown={tool === 'select' ? (e) => e.stopPropagation() : undefined}
+            />
             <Line points={[[p1.x - nx * tick, 0.02, p1.z - nz * tick], [p1.x + nx * tick, 0.02, p1.z + nz * tick]]} color={color} lineWidth={2} />
             <Line points={[[p2.x - nx * tick, 0.02, p2.z - nz * tick], [p2.x + nx * tick, 0.02, p2.z + nz * tick]]} color={color} lineWidth={2} />
             {showLabels && (
@@ -173,7 +193,7 @@ export function Dimensions() {
   );
 }
 
-/** Wall length labels shown while the wall tool is active. */
+/** Wall segment length labels shown while a drawing tool is active. */
 export function WallLabels() {
   const walls = useStore((s) => s.walls);
   const tool = useStore((s) => s.tool);
@@ -182,51 +202,19 @@ export function WallLabels() {
   return (
     <group>
       {walls.map((w: Wall) => {
-        const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z);
-        return (
-          <Html key={w.id} position={[(w.a.x + w.b.x) / 2, 2.6, (w.a.z + w.b.z) / 2]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
-            <div className="label label-dim">{len.toFixed(2)} m</div>
-          </Html>
-        );
+        const pts = wallPoints(w);
+        return pts.slice(0, -1).map((p, i) => {
+          const q = pts[i + 1];
+          const len = Math.hypot(q.x - p.x, q.z - p.z);
+          return (
+            <Html key={`${w.id}-${i}`} position={[(p.x + q.x) / 2, 2.6, (p.z + q.z) / 2]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
+              <div className="label label-dim">{len.toFixed(2)} m</div>
+            </Html>
+          );
+        });
       })}
     </group>
   );
 }
 
 export type { Door, Dimension };
-/* ---------- door drag via capture bridge (same pattern as walls/furniture) ---------- */
-
-let doorDrag: { id: string; dx: number; dz: number } | null = null;
-
-export function startDoorDrag(id: string, px: number, pz: number) {
-  const door = useStore.getState().doors.find((x) => x.id === id);
-  if (!door) return;
-  doorDrag = { id, dx: door.x - px, dz: door.z - pz };
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = false;
-  useStore.getState().setDragActive(true);
-}
-
-export function moveDoorDrag(wx: number, wz: number) {
-  if (!doorDrag) return;
-  const { snapEnabled, gridSize, update } = useStore.getState();
-  let x = wx + doorDrag.dx;
-  let z = wz + doorDrag.dz;
-  if (snapEnabled) {
-    x = snap(x, gridSize);
-    z = snap(z, gridSize);
-  }
-  update(doorDrag.id, { x, z });
-}
-
-export function endDoorDrag() {
-  if (!doorDrag) return;
-  doorDrag = null;
-  useStore.getState().setDragActive(false);
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = true;
-}
-
-export function isDoorDragging(): boolean {
-  return doorDrag !== null;
-}

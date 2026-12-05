@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, snap, snapEndpoint } from '../store';
-import { getOrbitControls } from './orbitControls';
-import { endFurnDrag, isFurnDragging, moveFurnDrag } from './Furniture';
-import { endDoorDrag, isDoorDragging, moveDoorDrag } from './DoorsDimensions';
+import { useStore, snap } from '../store';
+import { wallPoints } from '../geometry';
+import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag } from './drag';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
 const WALL_THICKNESS = 0.1;
 const HANDLE_SIZE = 0.18;
+const KINK_HANDLE_SIZE = 0.13;
+const MID_HANDLE_SIZE = 0.09;
 
 export function Walls() {
   const walls = useStore((s) => s.walls);
-  const selectedId = useStore((s) => s.selectedId);
+  const selectedIds = useStore((s) => s.selectedIds);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
+  const toggleSelected = useStore((s) => s.toggleSelected);
 
   return (
     <group>
@@ -25,9 +27,12 @@ export function Walls() {
         <WallMesh
           key={w.id}
           wall={w}
-          selected={selectedId === w.id}
+          selected={selectedIds.includes(w.id)}
           interactive={tool === 'select'}
-          onSelect={() => setSelected(w.id)}
+          onSelect={(e) => {
+            if (e.shiftKey) toggleSelected(w.id);
+            else setSelected(w.id);
+          }}
         />
       ))}
     </group>
@@ -35,10 +40,10 @@ export function Walls() {
 }
 
 /**
- * Invisible full-viewport plane that receives ALL pointer events while a
- * wall or endpoint drag is active (r3f routes events to the capture target).
- * This is the only reliable way to keep drag moves flowing after the
- * pointer leaves the dragged mesh.
+ * Invisible full-viewport plane that receives ALL pointer events while any
+ * drag is active (r3f routes events to the capture target). This is the only
+ * reliable way to keep drag moves flowing after the pointer leaves the
+ * dragged mesh.
  */
 function CaptureBridge() {
   const active = useStore((s) => s.dragActive);
@@ -48,12 +53,8 @@ function CaptureBridge() {
     if (!active) return;
     // Safety net: a pointerup/lostpointercapture that never reaches the
     // canvas (released outside the window, OS gesture, etc.) must not leave
-    // the wall stuck to the cursor.
-    const onUp = () => {
-      endWallDrag();
-      endFurnDrag();
-      endDoorDrag();
-    };
+    // the drag stuck to the cursor.
+    const onUp = () => endDrag();
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
@@ -68,18 +69,14 @@ function CaptureBridge() {
       position={[0, 0.05, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
       onPointerMove={(e) => {
-        if (!wallDrag && !isFurnDragging() && !isDoorDragging()) return;
+        if (!isDragging()) return;
         e.stopPropagation();
         if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-        if (wallDrag) onWallDragMove(hit.current.x, hit.current.z);
-        else if (isFurnDragging()) moveFurnDrag(hit.current.x, hit.current.z);
-        else moveDoorDrag(hit.current.x, hit.current.z);
+        moveDrag(hit.current.x, hit.current.z);
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
-        endWallDrag();
-        endFurnDrag();
-        endDoorDrag();
+        endDrag();
       }}
     >
       <planeGeometry args={[400, 400]} />
@@ -92,144 +89,142 @@ function WallMesh({ wall, selected, interactive, onSelect }: {
   wall: Wall;
   selected: boolean;
   interactive: boolean;
-  onSelect: () => void;
+  onSelect: (e: ThreeEvent<MouseEvent>) => void;
 }) {
-  const len = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
+  const pts = wallPoints(wall);
   const color = selected ? '#4f9cf9' : '#333333';
-  const angle = Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x);
-  const cx = (wall.a.x + wall.b.x) / 2;
-  const cz = (wall.a.z + wall.b.z) / 2;
+
+  const onSegClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!interactive) return;
+    e.stopPropagation();
+    if ((e.delta ?? 0) > DRAG_DELTA_PX) return; // was a drag, not a click
+    onSelect(e);
+  };
+  const onSegDown = (e: ThreeEvent<PointerEvent>) => {
+    if (!interactive || e.button !== 0) return;
+    e.stopPropagation();
+    if (!e.shiftKey) startGroupDrag(wall.id, e.point.x, e.point.z, e.shiftKey);
+  };
 
   return (
     <group>
-      {len > 0.01 && (
-        <mesh
-          position={[cx, WALL_HEIGHT / 2, cz]}
-          rotation={[0, -angle, 0]}
-          onClick={interactive ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
-          onPointerDown={interactive ? (e) => startWallDrag(e, wall) : undefined}
+      {pts.slice(0, -1).map((p, i) => {
+        const q = pts[i + 1];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        if (len <= 0.01) return null;
+        const angle = Math.atan2(q.z - p.z, q.x - p.x);
+        return (
+          <mesh
+            key={i}
+            position={[(p.x + q.x) / 2, WALL_HEIGHT / 2, (p.z + q.z) / 2]}
+            rotation={[0, -angle, 0]}
+            onClick={onSegClick}
+            onPointerDown={onSegDown}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+        );
+      })}
 
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      )}
-
-      {/* selection highlight line */}
+      {/* selection highlight along the whole polyline */}
       {selected && (
         <Line
-          points={[
-            [wall.a.x, 0.02, wall.a.z],
-            [wall.b.x, 0.02, wall.b.z],
-          ]}
+          points={pts.map((p) => [p.x, 0.02, p.z] as [number, number, number])}
           color="#4f9cf9"
           lineWidth={3}
         />
       )}
 
-      {/* endpoint drag handles (only while selected) */}
+      {/* handles (only while selected in select mode) */}
       {selected && interactive && (
         <>
-          <EndpointHandle point={wall.a} which="a" wallId={wall.id} />
-          <EndpointHandle point={wall.b} which="b" wallId={wall.id} />
+          <PointHandle point={wall.a} which="a" wallId={wall.id} kind="end" />
+          <PointHandle point={wall.b} which="b" wallId={wall.id} kind="end" />
+          {(wall.points ?? []).map((p, i) => (
+            <PointHandle key={`kink-${i}`} point={p} which={i} wallId={wall.id} kind="kink" />
+          ))}
+          {pts.slice(0, -1).map((p, i) => {
+            const q = pts[i + 1];
+            const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+            return <MidHandle key={`mid-${i}`} mid={mid} segIndex={i} wall={wall} />;
+          })}
         </>
       )}
     </group>
   );
 }
 
-/** Draggable sphere at a wall endpoint: changes length and angle. */
-function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b'; wallId: string }) {
-  const update = useStore((s) => s.update);
-  const [dragging, setDragging] = useState(false);
-  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
-  const hit = useRef(new THREE.Vector3());
-  const snapEnabled = useStore((s) => s.snapEnabled);
-  const gridSize = useStore((s) => s.gridSize);
+/** Draggable handle at a wall endpoint ('a'/'b') or an interior kink point (index). */
+function PointHandle({ point, which, wallId, kind }: {
+  point: Vec2;
+  which: 'a' | 'b' | number;
+  wallId: string;
+  kind: 'end' | 'kink';
+}) {
+  const updateWall = useStore((s) => s.updateWall);
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
-    setDragging(true);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = false;
-    useStore.getState().setDragActive(true);
+    startPointDrag(wallId, which, e.point.x, e.point.z);
   };
-  const onMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragging) return;
+  const onClick = (e: ThreeEvent<MouseEvent>) => e.stopPropagation();
+  const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (kind !== 'kink') return;
     e.stopPropagation();
-    if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-    let p: Vec2 = { x: hit.current.x, z: hit.current.z };
-    if (snapEnabled) {
-      p = { x: snap(p.x, gridSize), z: snap(p.z, gridSize) };
-    }
-    // dock to nearby existing wall endpoints
-    p = snapEndpoint(p, wallId);
-    update(wallId, { [which]: p } as any);
-  };
-  const onUp = (e?: ThreeEvent<PointerEvent>) => {
-    if (!dragging) return;
-    e?.stopPropagation();
-    setDragging(false);
-    useStore.getState().setDragActive(false);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = true;
+    const w = useStore.getState().walls.find((x) => x.id === wallId);
+    if (!w || !w.points) return;
+    const pts = w.points.filter((_, i) => i !== which);
+    updateWall(wallId, { points: pts.length ? pts : undefined });
   };
 
+  const size = kind === 'end' ? HANDLE_SIZE : KINK_HANDLE_SIZE;
+  const color = kind === 'end' ? '#4f9cf9' : '#e08a2b';
   return (
     <mesh
-      position={[point.x, WALL_HEIGHT / 2, point.z]}
+      position={[point.x, WALL_HEIGHT + 0.2, point.z]}
       onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      userData={{ hint: kind === 'kink' ? 'Knick ziehen; Doppelklick entfernt ihn' : 'Endpunkt ziehen' }}
     >
-      <sphereGeometry args={[HANDLE_SIZE, 16, 16]} />
-      <meshStandardMaterial color={dragging ? '#2b6cb0' : '#4f9cf9'} />
+      <sphereGeometry args={[size, 16, 16]} />
+      <meshStandardMaterial color={color} />
     </mesh>
   );
 }
 
-/* ---------- drag whole wall (translate both endpoints) ---------- */
+/** Small handle at a segment midpoint: dragging it in inserts a kink there. */
+function MidHandle({ mid, segIndex, wall }: { mid: Vec2; segIndex: number; wall: Wall }) {
+  const updateWall = useStore((s) => s.updateWall);
 
-let wallDrag: { wallId: string; startX: number; startZ: number; a: Vec2; b: Vec2 } | null = null;
-const wallDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const wallDragHit = new THREE.Vector3();
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    // insert a new interior point at the segment midpoint, then drag it
+    const interior = (wall.points ?? []).slice();
+    interior.splice(segIndex, 0, { ...mid });
+    updateWall(wall.id, { points: interior });
+    startPointDrag(wall.id, segIndex, e.point.x, e.point.z);
+  };
+  const onClick = (e: ThreeEvent<MouseEvent>) => e.stopPropagation();
 
-function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
-  if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
-  wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = false;
-  useStore.getState().setDragActive(true);
+  return (
+    <mesh
+      position={[mid.x, WALL_HEIGHT + 0.2, mid.z]}
+      onPointerDown={onDown}
+      onClick={onClick}
+    >
+      <boxGeometry args={[MID_HANDLE_SIZE * 1.6, MID_HANDLE_SIZE * 1.6, MID_HANDLE_SIZE * 1.6]} />
+      <meshStandardMaterial color="#8ec5ff" transparent opacity={0.9} />
+    </mesh>
+  );
 }
 
-/** Apply a wall drag delta; called from the capture bridge with world coords. */
-export function onWallDragMove(wx: number, wz: number) {
-  if (!wallDrag) return;
-  let dx = wx - wallDrag.startX;
-  let dz = wz - wallDrag.startZ;
-  const { snapEnabled, gridSize } = useStore.getState();
-  if (snapEnabled) {
-    dx = snap(dx, gridSize);
-    dz = snap(dz, gridSize);
-  }
-  useStore.getState().update(wallDrag.wallId, {
-    a: { x: wallDrag.a.x + dx, z: wallDrag.a.z + dz },
-    b: { x: wallDrag.b.x + dx, z: wallDrag.b.z + dz },
-  } as any);
-}
-
-export function endWallDrag() {
-  if (!wallDrag) return;
-  wallDrag = null;
-  useStore.getState().setDragActive(false);
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = true;
-}
-
-
-/** Ghost wall preview while drawing. */
+/** Ghost wall preview while drawing (click-click or press-drag-release). */
 export function PendingWall() {
   const pending = useStore((s) => s.pendingWall);
   const hoverPoint = useStore((s) => s.hoverPoint);
@@ -241,6 +236,7 @@ export function PendingWall() {
   const bx = snapEnabled ? snap(b.x, gridSize) : b.x;
   const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
   const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
+  if (len < 0.01) return null;
   const angle = Math.atan2(bz - pending.a.z, bx - pending.a.x);
 
   return (

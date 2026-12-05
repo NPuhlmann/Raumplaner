@@ -4,6 +4,8 @@ import { Grid, Line, OrbitControls } from '@react-three/drei';
 import { setOrbitControls } from './orbitControls';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
+import { closestOnWalls, normalizeRect } from '../geometry';
+import { consumeClickSuppressed, startRubber, startWallDraw } from './drag';
 import type { Vec2 } from '../types';
 
 /**
@@ -15,52 +17,65 @@ export function InteractionPlane() {
   const snapEnabled = useStore((s) => s.snapEnabled);
   const gridSize = useStore((s) => s.gridSize);
   const walls = useStore((s) => s.walls);
-  const pendingWall = useStore((s) => s.pendingWall);
   const pendingDim = useStore((s) => s.pendingDim);
   const pendingDoor = useStore((s) => s.pendingDoor);
   const setPendingDoor = useStore((s) => s.setPendingDoor);
   const addDoor = useStore((s) => s.addDoor);
   const addCustomPoint = useStore((s) => s.addCustomPoint);
-  const addWall = useStore((s) => s.addWall);
-  const setPendingWall = useStore((s) => s.setPendingWall);
   const setPendingDim = useStore((s) => s.setPendingDim);
   const addDimension = useStore((s) => s.addDimension);
   const setSelected = useStore((s) => s.setSelected);
   const setHoverPoint = useStore((s) => s.setHoverPoint);
+  const addDoorAt = useStore((s) => s.addDoorAt);
 
   const snapPt = useCallback(
     (p: Vec2): Vec2 => (snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p),
     [snapEnabled, gridSize]
   );
 
+  // Press-drag on the floor: draw a wall (wall tool) or a rubber-band
+  // selection (select tool). Plain clicks are handled when the drag ends
+  // with no movement (see drag.ts endDrag) and in onClick below.
+  const onPointerDown = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      if (e.button !== 0) return; // right/middle button stays with OrbitControls (pan/zoom)
+      if (tool === 'wall') {
+        e.stopPropagation();
+        startWallDraw(e.point.x, e.point.z);
+      } else if (tool === 'select') {
+        e.stopPropagation();
+        startRubber(e.point.x, e.point.z, e.shiftKey);
+      }
+    },
+    [tool]
+  );
+
   const onClick = useCallback(
     (e: ThreeEvent<MouseEvent>) => {
       const raw = { x: e.point.x, z: e.point.z };
       if (tool === 'wall') {
-        if (!pendingWall) {
-          const p = snapEndpoint(snapPt(raw));
-          setPendingWall({ a: p, b: p });
-        } else {
-          const b = snapEndpoint(snapPt(raw));
-          if (Math.hypot(b.x - pendingWall.a.x, b.z - pendingWall.a.z) > 0.05) {
-            addWall(pendingWall.a, b);
-          } else {
-            setPendingWall(null);
-          }
-        }
+        // handled by the pointerdown/drag flow (startWallDraw/endDrag)
         return;
       }
       if (tool === 'door') {
-        // door is a free segment between two (docked) points
-        const p = snapEndpoint(snapPt(raw));
+        // click near a wall (<= 0.5 m): insert a door right there, aligned
+        // with the wall; otherwise fall back to the two-click segment flow
         if (!pendingDoor) {
-          setPendingDoor({ a: p, b: p });
-        } else {
-          if (Math.hypot(p.x - pendingDoor.a.x, p.z - pendingDoor.a.z) > 0.3) {
-            addDoor(pendingDoor.a, p);
-          } else {
-            setPendingDoor(null);
+          const hit = closestOnWalls(raw, walls, 0.5);
+          if (hit) {
+            const width = Math.min(0.9, Math.max(0.4, hit.segLen));
+            addDoorAt(hit.point, hit.angle, width);
+            return;
           }
+          const p = snapEndpoint(snapPt(raw));
+          setPendingDoor({ a: p, b: p });
+          return;
+        }
+        const p = snapEndpoint(snapPt(raw));
+        if (Math.hypot(p.x - pendingDoor.a.x, p.z - pendingDoor.a.z) > 0.3) {
+          addDoor(pendingDoor.a, p);
+        } else {
+          setPendingDoor(null);
         }
         return;
       }
@@ -84,10 +99,13 @@ export function InteractionPlane() {
         return;
       }
       if (tool === 'select') {
+        // a rubber-band drag just ended -> keep its result; only a plain
+        // click on empty floor clears the selection
+        if (consumeClickSuppressed()) return;
         setSelected(null);
       }
     },
-    [tool, pendingWall, pendingDim, pendingDoor, walls, snapPt, setPendingWall, addWall, addCustomPoint, setPendingDoor, addDoor, setPendingDim, addDimension, setSelected]
+    [tool, pendingDim, pendingDoor, walls, snapPt, addCustomPoint, setPendingDoor, addDoor, addDoorAt, setPendingDim, addDimension, setSelected]
   );
 
   const onPointerMove = useCallback(
@@ -106,6 +124,7 @@ export function InteractionPlane() {
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.01, 0]}
         onClick={onClick}
+        onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         receiveShadow
       >
@@ -152,6 +171,32 @@ export function PendingCustomOutline() {
           <meshBasicMaterial color="#4f9cf9" />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/** Rubber-band selection rectangle on the floor (world XZ). */
+export function RubberBand() {
+  const rect = useStore((s) => s.rubberRect);
+  if (!rect) return null;
+  const r = normalizeRect({ x: rect.x0, z: rect.z0 }, { x: rect.x1, z: rect.z1 });
+  const w = r.maxX - r.minX;
+  const h = r.maxZ - r.minZ;
+  if (w < 0.01 && h < 0.01) return null;
+  const corners: [number, number, number][] = [
+    [r.minX, 0.025, r.minZ],
+    [r.maxX, 0.025, r.minZ],
+    [r.maxX, 0.025, r.maxZ],
+    [r.minX, 0.025, r.maxZ],
+    [r.minX, 0.025, r.minZ],
+  ];
+  return (
+    <group>
+      <Line points={corners} color="#4f9cf9" lineWidth={2} dashed dashSize={0.12} gapSize={0.08} />
+      <mesh position={[(r.minX + r.maxX) / 2, 0.02, (r.minZ + r.maxZ) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial color="#4f9cf9" transparent opacity={0.12} />
+      </mesh>
     </group>
   );
 }

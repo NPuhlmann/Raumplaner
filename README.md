@@ -27,9 +27,9 @@ cd frontend && npm run dev                # http://localhost:5173
 
 | Werkzeug | Bedienung |
 |---|---|
-| **↖ Auswählen** | Gegenstände anklicken & per Drag verschieben (10-cm-Raster-Snap), Wände/Türen/Maße auswählen, `Entf` löscht |
-| **▬ Wand** | 1. Klick = Wandstart, 2. Klick = Wandende; Länge wird automatisch beschriftet; `ESC` bricht ab |
-| **🚪 Tür** | In Wandnähe (≤ 0,5 m) klicken — Tür mit Öffnung + Schlaglinie; Breite im Inspektor änderbar |
+| **↖ Auswählen** | Linksklick wählt aus (Eigenschaften-Panel bleibt offen) & per Drag verschieben (10-cm-Raster-Snap). **Gummiband:** Drag auf freiem Boden wählt alles im Rechteck aus. **Shift+Klick** fügt zur Auswahl hinzu. Mehrfachauswahl gemeinsam verschiebbar/drehbar, `Entf` löscht alles Ausgewählte |
+| **▬ Wand** | **Drag** = Wand von Start bis Loslassen; alternativ 1. Klick = Start, 2. Klick = Ende; Länge wird automatisch beschriftet; `ESC` bricht ab. Ausgewählte Wand: Knick per Drag am Segment-Mittenkästchen einfügen (Doppelklick auf Knick-Punkt entfernt), Endpunkte/Länge ziehen, Länge im Inspektor |
+| **🚪 Tür** | Klick in Wandnähe (≤ 0,5 m) fügt eine Tür (0,90 m) an der Stelle ein, ausgerichtet an der Wand; abseits von Wänden zwei Klicks = freie Türbreite; Breite/Scharnier/Öffnung im Inspektor |
 | **↔ Maß** | Zwei Klicks = Maßlinie mit Abstand (Bearbeitungs-Labels) |
 | **🪑 Möbel** | Sofa, Tisch, Stuhl, Sessel, Stehlampe, Bett, Schrank — werden mit realen Maßen (m) platziert |
 | **✏ Eigene Form** | Umriss per Klicks auf dem Boden zeichnen, „Abschließen", dann Größe/Höhe im Inspektor |

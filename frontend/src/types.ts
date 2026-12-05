@@ -4,6 +4,8 @@ export interface Wall {
   id: string;
   a: Vec2; // meters
   b: Vec2; // meters
+  /** interior vertices ("Knick") between a and b, ordered a -> ...points -> b */
+  points?: Vec2[];
   label?: string;
 }
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
+import type { OrbitControls } from 'three-stdlib';
 import { useStore } from '../store';
-import { InteractionPlane, PendingCustomOutline, PendingDimension, SceneSetup } from './InteractionPlane';
+import { InteractionPlane, PendingCustomOutline, PendingDimension, RubberBand, SceneSetup } from './InteractionPlane';
 import { Walls, PendingWall } from './Walls';
 import { Doors, PendingDoor, Dimensions, WallLabels } from './DoorsDimensions';
 import { FurnitureLayer } from './Furniture';
@@ -11,13 +12,14 @@ import { setHtmlPortalTarget } from './htmlPortal';
 function ViewSync() {
   const viewMode = useStore((s) => s.viewMode);
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as any;
+  const controls = useThree((s) => s.controls) as OrbitControls | null;
 
   // DEV-only helpers for headless interaction tests
   const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    (window as any).__worldToScreen = (x: number, z: number) => {
+    window.__worldToScreen = (x: number, z: number) => {
       const v = new THREE.Vector3(x, 1, z).project(camera);
       const rect = gl.domElement.getBoundingClientRect();
       return {
@@ -25,12 +27,24 @@ function ViewSync() {
         y: rect.top + ((1 - v.y) / 2) * rect.height,
       };
     };
-    (window as any).__cameraPos = () => ({ ...camera.position });
-    return () => {
-      delete (window as any).__worldToScreen;
-      delete (window as any).__cameraPos;
+    window.__cameraPos = () => ({ ...camera.position });
+    window.__pick = (sx: number, sy: number) => {
+      const rect = gl.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -(((sy - rect.top) / rect.height) * 2 - 1));
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      return ray.intersectObjects(scene.children, true).slice(0, 6).map((i) => ({
+        geo: (i.object as THREE.Mesh).geometry?.type,
+        pos: i.object.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)),
+        dist: +i.distance.toFixed(2),
+      }));
     };
-  }, [camera, gl]);
+    return () => {
+      delete window.__worldToScreen;
+      delete window.__cameraPos;
+      delete window.__pick;
+    };
+  }, [camera, gl, scene]);
   useEffect(() => {
     if (viewMode === 'top') {
       camera.position.set(0, 25, 0.0001);
@@ -55,6 +69,7 @@ export function Scene() {
         <ViewSync />
         <SceneSetup />
         <InteractionPlane />
+        <RubberBand />
         <Walls />
         <PendingWall />
         <Doors />
