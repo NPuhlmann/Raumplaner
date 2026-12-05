@@ -52,6 +52,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
       ['Entf', 'Löscht das ausgewählte Objekt.'],
       ['ESC', 'Bricht laufende Aktionen ab (Wand, Tür, Maß, Form) und hebt die Auswahl auf.'],
       ['Raster-Snap', '10-cm-Raster, per Checkbox in der Toolbar abschaltbar. Wand-Andocking funktioniert unabhängig davon.'],
+      ['Beschriftungen', 'Checkbox „Beschriftungen einblenden" in der Toolbar blendet alle Maß-/Möbel-/Tür-Labels aus oder ein.'],
       ['Speichern', 'Autosave alle 10 s + Button „💾 Speichern". Projektname im Header frei wählbar.'],
     ],
   },
