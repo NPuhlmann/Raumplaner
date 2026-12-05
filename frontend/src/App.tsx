@@ -23,11 +23,18 @@ export default function App() {
       .catch(() => setStatus('⚠ Backend nicht erreichbar (nur lokaler Modus)'));
   }, [project, loadPlan]);
 
-  // mark dirty on changes
+  // mark dirty only on real plan changes (ignore hover/selection churn)
   useEffect(() => {
-    const unsub = useStore.subscribe(() => { dirty.current = true; });
+    let prev = JSON.stringify(getPlan());
+    const unsub = useStore.subscribe(() => {
+      const now = JSON.stringify(getPlan());
+      if (now !== prev) {
+        prev = now;
+        dirty.current = true;
+      }
+    });
     return unsub;
-  }, []);
+  }, [getPlan]);
 
   // autosave every 10 s if dirty
   useEffect(() => {
