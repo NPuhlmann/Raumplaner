@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Edges, Html } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
+import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore, snap } from '../store';
 import { overlappingIds } from '../geometry';
 import type { Furniture } from '../types';
@@ -93,7 +94,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
 
       {/* label */}
       {f.label && (
-        <Html position={[0, f.h + 0.25, 0]} center distanceFactor={10}>
+        <Html position={[0, f.h + 0.25, 0]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
           <div className={`label label-furniture ${overlapping ? 'label-overlap' : ''}`}>
             {f.label}
             <br />

@@ -18,6 +18,7 @@ export function Walls() {
 
   return (
     <group>
+      <CaptureBridge />
       {walls.map((w) => (
         <WallMesh
           key={w.id}
@@ -28,6 +29,38 @@ export function Walls() {
         />
       ))}
     </group>
+  );
+}
+
+/**
+ * Invisible full-viewport plane that receives ALL pointer events while a
+ * wall or endpoint drag is active (r3f routes events to the capture target).
+ * This is the only reliable way to keep drag moves flowing after the
+ * pointer leaves the dragged mesh.
+ */
+function CaptureBridge() {
+  const active = useStore((s) => s.dragActive);
+  const hit = useRef(new THREE.Vector3());
+  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  if (!active) return null;
+
+  return (
+    <mesh
+      position={[0, 1.25, 0]}
+      onPointerMove={(e) => {
+        e.stopPropagation();
+        if (!e.ray.intersectPlane(plane.current, hit.current)) return;
+        onWallDragMove(hit.current.x, hit.current.z);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        endWallDrag();
+      }}
+      onPointerOut={() => endWallDrag()}
+    >
+      <planeGeometry args={[400, 400]} />
+      <meshBasicMaterial visible={false} />
+    </mesh>
   );
 }
 
@@ -51,8 +84,7 @@ function WallMesh({ wall, selected, interactive, onSelect }: {
           rotation={[0, -angle, 0]}
           onClick={interactive ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
           onPointerDown={interactive ? (e) => startWallDrag(e, wall) : undefined}
-          onPointerMove={interactive ? onWallDrag : undefined}
-          onPointerUp={interactive ? endWallDrag : undefined}
+
           castShadow
           receiveShadow
         >
@@ -112,11 +144,11 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     p = snapEndpoint(p, wallId);
     update(wallId, { [which]: p } as any);
   };
-  const onUp = (e: ThreeEvent<PointerEvent>) => {
+  const onUp = (e?: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
-    e.stopPropagation();
+    e?.stopPropagation();
     setDragging(false);
-    (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+    if (e) (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
     const controls = getOrbitControls();
     if (controls) controls.enabled = true;
   };
@@ -127,6 +159,7 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
+      onPointerOut={onUp}
     >
       <sphereGeometry args={[HANDLE_SIZE, 16, 16]} />
       <meshStandardMaterial color={dragging ? '#2b6cb0' : '#4f9cf9'} />
@@ -146,14 +179,14 @@ function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
   (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
   const controls = getOrbitControls();
   if (controls) controls.enabled = false;
+  useStore.getState().setDragActive(true);
 }
 
-function onWallDrag(e: ThreeEvent<PointerEvent>) {
+/** Apply a wall drag delta; called from the capture bridge with world coords. */
+export function onWallDragMove(wx: number, wz: number) {
   if (!wallDrag) return;
-  e.stopPropagation();
-  if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
-  let dx = wallDragHit.x - wallDrag.startX;
-  let dz = wallDragHit.z - wallDrag.startZ;
+  let dx = wx - wallDrag.startX;
+  let dz = wz - wallDrag.startZ;
   const { snapEnabled, gridSize } = useStore.getState();
   if (snapEnabled) {
     dx = snap(dx, gridSize);
@@ -165,11 +198,10 @@ function onWallDrag(e: ThreeEvent<PointerEvent>) {
   } as any);
 }
 
-function endWallDrag(e: ThreeEvent<PointerEvent>) {
+export function endWallDrag() {
   if (!wallDrag) return;
-  e.stopPropagation();
   wallDrag = null;
-  (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+  useStore.getState().setDragActive(false);
   const controls = getOrbitControls();
   if (controls) controls.enabled = true;
 }

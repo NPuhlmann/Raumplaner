@@ -40,6 +40,9 @@ interface State extends Plan {
   cancelCustom: () => void;
   snapEnabled: boolean;
   gridSize: number;
+  /** true while a wall/door drag is active (enables the capture bridge) */
+  dragActive: boolean;
+  setDragActive: (v: boolean) => void;
   selectedId: string | null;
   /** temporary in-progress wall while drawing */
   pendingWall: { a: Vec2; b: Vec2 } | null;
@@ -139,13 +142,15 @@ export const useStore = create<State>((set, get) => ({
   cancelCustom: () => set({ customPoints: [] }),
   snapEnabled: true,
   gridSize: 0.1,
+  dragActive: false,
+  setDragActive: (v) => set({ dragActive: v }),
   selectedId: null,
   pendingWall: null,
   pendingDoor: null,
   pendingDim: null,
   hoverPoint: null,
 
-  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedId: null }),
+  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedId: null, dragActive: false }),
   setSnap: (v) => set({ snapEnabled: v }),
   setSelected: (id) => set({ selectedId: id }),
   setHoverPoint: (p) => set({ hoverPoint: p }),

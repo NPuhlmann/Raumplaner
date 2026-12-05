@@ -258,6 +258,10 @@ body {
 }
 
 /* ---------- 3D labels ---------- */
+
+/* drei <Html> wrappers are plain DIVs appended over the canvas; they must
+   never intercept clicks meant for the 3D scene. */
+.label-wrapper { pointer-events: none !important; }
 .label {
   background: rgba(255, 255, 255, 0.9);
   border: 1px solid #999;

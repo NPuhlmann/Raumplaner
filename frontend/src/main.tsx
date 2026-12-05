@@ -1,4 +1,3 @@
-import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
@@ -10,8 +9,10 @@ if (import.meta.env.DEV) {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const container = document.getElementById('root')!;
+
+// StrictMode is intentionally NOT used here: @react-three/drei <Html> mounts
+// nested React roots per label, and StrictMode's double-effect simulation
+// races with that (removeChild errors / leaked label wrappers). The R3F
+// Canvas manages its own reconciler and works fine without StrictMode.
+createRoot(container).render(<App />);

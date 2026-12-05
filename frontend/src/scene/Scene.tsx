@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useStore } from '../store';
@@ -6,6 +6,7 @@ import { InteractionPlane, PendingCustomOutline, PendingDimension, SceneSetup } 
 import { Walls, PendingWall } from './Walls';
 import { Doors, PendingDoor, Dimensions, WallLabels } from './DoorsDimensions';
 import { FurnitureLayer } from './Furniture';
+import { setHtmlPortalTarget } from './htmlPortal';
 
 function ViewSync() {
   const viewMode = useStore((s) => s.viewMode);
@@ -40,20 +41,30 @@ function ViewSync() {
 }
 
 export function Scene() {
+  // Stable portal target for drei <Html> labels. Without it, drei falls back
+  // to events.connected, which changes during mount/unmount and races with
+  // React commits (removeChild errors).
+  const portalRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setHtmlPortalTarget(portalRef.current);
+    return () => setHtmlPortalTarget(null);
+  }, []);
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0.01, 25, 0.01] }} style={{ background: '#e8e4dc' }}>
-      <ViewSync />
-      <SceneSetup />
-      <InteractionPlane />
-      <Walls />
-      <PendingWall />
-      <Doors />
-      <PendingDoor />
-      <Dimensions />
-      <PendingDimension />
-      <PendingCustomOutline />
-      <WallLabels />
-      <FurnitureLayer />
-    </Canvas>
+    <div ref={portalRef} style={{ position: 'absolute', inset: 0 }}>
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0.01, 25, 0.01] }} style={{ background: '#e8e4dc' }}>
+        <ViewSync />
+        <SceneSetup />
+        <InteractionPlane />
+        <Walls />
+        <PendingWall />
+        <Doors />
+        <PendingDoor />
+        <Dimensions />
+        <PendingDimension />
+        <PendingCustomOutline />
+        <WallLabels />
+        <FurnitureLayer />
+      </Canvas>
+    </div>
   );
 }

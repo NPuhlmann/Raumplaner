@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
+import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore, snap } from '../store';
 import { getOrbitControls } from './orbitControls';
 import type { Door, Dimension, Wall } from '../types';
@@ -135,7 +136,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
       {/* swing arc */}
       <Line points={arcPts} color={color} lineWidth={1.5} />
 
-      <Html position={[0, DOOR_HEIGHT + 0.15, 0]} center distanceFactor={10}>
+      <Html position={[0, DOOR_HEIGHT + 0.15, 0]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
         <div className="label label-door">{w.toFixed(2)} m</div>
       </Html>
     </group>
@@ -195,7 +196,7 @@ export function Dimensions() {
             <Line points={[[p1.x, 0.02, p1.z], [p2.x, 0.02, p2.z]]} color={color} lineWidth={2} onClick={tool === 'select' ? (e) => { e.stopPropagation(); setSelected(dim.id); } : undefined} />
             <Line points={[[p1.x - nx * tick, 0.02, p1.z - nz * tick], [p1.x + nx * tick, 0.02, p1.z + nz * tick]]} color={color} lineWidth={2} />
             <Line points={[[p2.x - nx * tick, 0.02, p2.z - nz * tick], [p2.x + nx * tick, 0.02, p2.z + nz * tick]]} color={color} lineWidth={2} />
-            <Html position={[mid.x, 0.1, mid.z]} center distanceFactor={10}>
+            <Html position={[mid.x, 0.1, mid.z]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
               <div className="label label-dim">{dim.label}</div>
             </Html>
           </group>
@@ -215,7 +216,7 @@ export function WallLabels() {
       {walls.map((w: Wall) => {
         const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z);
         return (
-          <Html key={w.id} position={[(w.a.x + w.b.x) / 2, 2.6, (w.a.z + w.b.z) / 2]} center distanceFactor={10}>
+          <Html key={w.id} position={[(w.a.x + w.b.x) / 2, 2.6, (w.a.z + w.b.z) / 2]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
             <div className="label label-dim">{len.toFixed(2)} m</div>
           </Html>
         );
