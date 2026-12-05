@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import type { Door, Dimension, Furniture, Vec2, Wall } from '../types';
 
@@ -58,6 +58,7 @@ export function Inspector() {
 
       {wall && (
         <>
+          <WallRotation wall={wall} />
           <WallAngles wall={wall} />
           <Field label="Länge (m)">
             <input
@@ -123,6 +124,48 @@ function FurnitureFields({ f, update }: { f: Furniture; update: ReturnType<typeo
         </Field>
       </div>
     </>
+  );
+}
+
+/** Absolute direction angle of the wall (rotation around a pivot endpoint). */
+function WallRotation({ wall }: { wall: Wall }) {
+  const update = useStore((s) => s.update);
+  const [pivot, setPivot] = useState<'a' | 'b'>('a');
+
+  const fixed = pivot === 'a' ? wall.a : wall.b;
+  const free = pivot === 'a' ? wall.b : wall.a;
+  const len = dist(wall.a, wall.b);
+  // angle in degrees of free end relative to pivot, 0..360
+  const angle = ((Math.atan2(free.z - fixed.z, free.x - fixed.x) * 180) / Math.PI + 360) % 360;
+
+  const setAngle = (deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    const target = {
+      x: fixed.x + Math.cos(rad) * len,
+      z: fixed.z + Math.sin(rad) * len,
+    };
+    update(wall.id, pivot === 'a' ? { b: target } : { a: target });
+  };
+
+  return (
+    <div className="field-grid">
+      <Field label="Winkel Richtung (°)">
+        <input
+          type="number"
+          min={0}
+          max={359}
+          step={1}
+          value={Number(angle.toFixed(1))}
+          onChange={(e) => setAngle(Number(e.target.value))}
+        />
+      </Field>
+      <Field label="Drehen um">
+        <select value={pivot} onChange={(e) => setPivot(e.target.value as 'a' | 'b')}>
+          <option value="a">{pivot === 'a' ? 'Startpunkt' : 'Endpunkt'}</option>
+          <option value="b">{pivot === 'a' ? 'Endpunkt' : 'Startpunkt'}</option>
+        </select>
+      </Field>
+    </div>
   );
 }
 
