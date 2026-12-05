@@ -187,25 +187,6 @@ function onWallDrag(e: ThreeEvent<PointerEvent>) {
   } as any);
 }
 
-/** Walls sharing an endpoint with the given wall (docked connections). */
-export function dockedWalls(wallId: string): { wall: Wall; shared: Vec2; otherEnd: Vec2 }[] {
-  const walls = useStore.getState().walls;
-  const me = walls.find((w) => w.id === wallId);
-  if (!me) return [];
-  const TOL = 0.01;
-  const result: { wall: Wall; shared: Vec2; otherEnd: Vec2 }[] = [];
-  for (const w of walls) {
-    if (w.id === wallId) continue;
-    for (const [myEnd, myOther] of [[me.a, me.b], [me.b, me.a]] as const) {
-      for (const [wEnd, wOther] of [[w.a, w.b], [w.b, w.a]] as const) {
-        if (Math.hypot(myEnd.x - wEnd.x, myEnd.z - wEnd.z) < TOL) {
-          result.push({ wall: w, shared: myEnd, otherEnd: wOther });
-        }
-      }
-    }
-  }
-  return result;
-}
 
 function endWallDrag(e: ThreeEvent<PointerEvent>) {
   if (!wallDrag) return;
