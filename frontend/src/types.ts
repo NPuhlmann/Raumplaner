@@ -7,15 +7,22 @@ export interface Wall {
   label?: string;
 }
 
-export type DoorKind = 'wall' | 'outer';
-
+/**
+ * A door is a free-standing segment between two wall ends (it docks to
+ * wall endpoints). It is NOT cut into a wall.
+ */
 export interface Door {
   id: string;
-  kind: DoorKind;
-  wallId: string;
-  /** distance from wall start (wall kind) or snap point (outer kind), meters */
-  t: number;
+  /** center of the door segment, meters */
+  x: number;
+  z: number;
+  /** direction of the door line in radians (start -> end) */
+  rot: number;
   width: number;
+  /** swing side: 1 = clockwise when facing from start to end, -1 = counter-clockwise */
+  swing: 1 | -1;
+  /** which end carries the hinge */
+  hinge: 'start' | 'end';
 }
 
 export interface Dimension {

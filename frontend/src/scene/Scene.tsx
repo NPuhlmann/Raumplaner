@@ -3,7 +3,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { useStore } from '../store';
 import { InteractionPlane, PendingCustomOutline, PendingDimension, SceneSetup } from './InteractionPlane';
 import { Walls, PendingWall } from './Walls';
-import { Doors, Dimensions, WallLabels } from './DoorsDimensions';
+import { Doors, PendingDoor, Dimensions, WallLabels } from './DoorsDimensions';
 import { FurnitureLayer } from './Furniture';
 
 function ViewSync() {
@@ -28,6 +28,7 @@ export function Scene() {
       <Walls />
       <PendingWall />
       <Doors />
+      <PendingDoor />
       <Dimensions />
       <PendingDimension />
       <PendingCustomOutline />

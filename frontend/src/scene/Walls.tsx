@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
+import { getOrbitControls } from './orbitControls';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -11,7 +12,6 @@ const HANDLE_SIZE = 0.18;
 
 export function Walls() {
   const walls = useStore((s) => s.walls);
-  const doors = useStore((s) => s.doors);
   const selectedId = useStore((s) => s.selectedId);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
@@ -22,7 +22,6 @@ export function Walls() {
         <WallMesh
           key={w.id}
           wall={w}
-          doorT={doors.filter((d) => d.kind === 'wall' && d.wallId === w.id)}
           selected={selectedId === w.id}
           interactive={tool === 'select'}
           onSelect={() => setSelected(w.id)}
@@ -32,62 +31,35 @@ export function Walls() {
   );
 }
 
-function WallMesh({ wall, doorT, selected, interactive, onSelect }: {
+function WallMesh({ wall, selected, interactive, onSelect }: {
   wall: Wall;
-  doorT: { t: number; width: number; id: string }[];
   selected: boolean;
   interactive: boolean;
   onSelect: () => void;
 }) {
-  // segments of wall split by doors (doors create openings)
-  const segments = useMemo(() => {
-    const len = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
-    if (len === 0) return [];
-    const ux = (wall.b.x - wall.a.x) / len;
-    const uz = (wall.b.z - wall.a.z) / len;
-    const cuts = [...doorT]
-      .sort((a, b) => a.t - b.t)
-      .map((d) => [Math.max(0, d.t - d.width / 2), Math.min(len, d.t + d.width / 2)] as const);
-    const segs: { from: number; to: number }[] = [];
-    let cursor = 0;
-    for (const [s, e] of cuts) {
-      if (s > cursor) segs.push({ from: cursor, to: s });
-      cursor = Math.max(cursor, e);
-    }
-    if (cursor < len) segs.push({ from: cursor, to: len });
-    return segs.map((s) => ({
-      start: { x: wall.a.x + ux * s.from, z: wall.a.z + uz * s.from },
-      end: { x: wall.a.x + ux * s.to, z: wall.a.z + uz * s.to },
-    }));
-  }, [wall, doorT]);
-
+  const len = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
   const color = selected ? '#4f9cf9' : '#333333';
+  const angle = Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x);
+  const cx = (wall.a.x + wall.b.x) / 2;
+  const cz = (wall.a.z + wall.b.z) / 2;
 
   return (
     <group>
-      {segments.map((seg, i) => {
-        const len = Math.hypot(seg.end.x - seg.start.x, seg.end.z - seg.start.z);
-        if (len < 0.01) return null;
-        const angle = Math.atan2(seg.end.z - seg.start.z, seg.end.x - seg.start.x);
-        const cx = (seg.start.x + seg.end.x) / 2;
-        const cz = (seg.start.z + seg.end.z) / 2;
-        return (
-          <mesh
-            key={i}
-            position={[cx, WALL_HEIGHT / 2, cz]}
-            rotation={[0, -angle, 0]}
-            onClick={interactive ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
-            onPointerDown={interactive ? (e) => startWallDrag(e, wall) : undefined}
-            onPointerMove={interactive ? onWallDrag : undefined}
-            onPointerUp={interactive ? endWallDrag : undefined}
-            castShadow
-            receiveShadow
-          >
-            <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-        );
-      })}
+      {len > 0.01 && (
+        <mesh
+          position={[cx, WALL_HEIGHT / 2, cz]}
+          rotation={[0, -angle, 0]}
+          onClick={interactive ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
+          onPointerDown={interactive ? (e) => startWallDrag(e, wall) : undefined}
+          onPointerMove={interactive ? onWallDrag : undefined}
+          onPointerUp={interactive ? endWallDrag : undefined}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      )}
 
       {/* selection highlight line */}
       {selected && (
@@ -125,6 +97,8 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     e.stopPropagation();
     setDragging(true);
     (e.target as Element).setPointerCapture(e.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = false;
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
@@ -143,6 +117,8 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     e.stopPropagation();
     setDragging(false);
     (e.target as Element).releasePointerCapture(e.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = true;
   };
 
   return (
@@ -168,6 +144,9 @@ function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
   if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
   wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
   (e.target as Element).setPointerCapture(e.pointerId);
+  // freeze camera controls while dragging so the view does not rotate
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = false;
 }
 
 function onWallDrag(e: ThreeEvent<PointerEvent>) {
@@ -187,13 +166,15 @@ function onWallDrag(e: ThreeEvent<PointerEvent>) {
   } as any);
 }
 
-
 function endWallDrag(e: ThreeEvent<PointerEvent>) {
   if (!wallDrag) return;
   e.stopPropagation();
   wallDrag = null;
   (e.target as Element).releasePointerCapture(e.pointerId);
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = true;
 }
+
 
 /** Ghost wall preview while drawing. */
 export function PendingWall() {
@@ -221,3 +202,4 @@ export function PendingWall() {
 }
 
 export { WALL_HEIGHT, WALL_THICKNESS };
+export type { Wall };

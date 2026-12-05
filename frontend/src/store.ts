@@ -43,8 +43,8 @@ interface State extends Plan {
   selectedId: string | null;
   /** temporary in-progress wall while drawing */
   pendingWall: { a: Vec2; b: Vec2 } | null;
-  /** wall id where a door is being placed */
-  pendingDoorWallId: string | null;
+  /** in-progress door segment (two clicks) */
+  pendingDoor: { a: Vec2; b: Vec2 } | null;
   /** first clicked point of a dimension line */
   pendingDim: Vec2 | null;
   hoverPoint: Vec2 | null;
@@ -54,11 +54,11 @@ interface State extends Plan {
   setSelected: (id: string | null) => void;
   setHoverPoint: (p: Vec2 | null) => void;
   setPendingWall: (w: { a: Vec2; b: Vec2 } | null) => void;
-  setPendingDoorWall: (id: string | null) => void;
+  setPendingDoor: (d: { a: Vec2; b: Vec2 } | null) => void;
   setPendingDim: (p: Vec2 | null) => void;
 
   addWall: (a: Vec2, b: Vec2) => void;
-  addDoor: (kind: Door['kind'], wallId: string, t: number, width: number) => void;
+  addDoor: (a: Vec2, b: Vec2) => void;
   addDimension: (from: Vec2, to: Vec2, offset: number, label: string) => void;
   addFurniture: (f: Omit<Furniture, 'id'>) => string;
   update: (id: string, patch: EntityPatch) => void;
@@ -81,6 +81,32 @@ const FURNITURE_DEFAULTS: Record<Exclude<Furniture['kind'], 'custom'>, { w: numb
 
 export const furnitureDefaults = (kind: Furniture['kind']) =>
   kind === 'custom' ? { w: 1, d: 1, h: 1, label: 'Gegenstand' } : FURNITURE_DEFAULTS[kind];
+
+type LegacyDoor = Door & { wallId?: string; t?: number; kind?: string };
+
+/** Convert legacy wall-bound doors (wallId + t) to free segments. */
+function migrateDoors(doors: Door[], walls: Wall[]): Door[] {
+  return doors.map((d) => {
+    const legacy = d as LegacyDoor;
+    if (legacy.wallId === undefined || legacy.t === undefined) return d;
+    const wall = walls.find((w) => w.id === legacy.wallId);
+    if (!wall) return { ...legacy, wallId: undefined, t: undefined, kind: undefined };
+    const len = dist(wall.a, wall.b);
+    if (len === 0) return d;
+    const ux = (wall.b.x - wall.a.x) / len;
+    const uz = (wall.b.z - wall.a.z) / len;
+    const t = Math.max(0, Math.min(len, legacy.t!));
+    return {
+      ...legacy,
+      wallId: undefined,
+      t: undefined,
+      kind: undefined,
+      x: wall.a.x + ux * t,
+      z: wall.a.z + uz * t,
+      rot: Math.atan2(uz, ux),
+    } as Door;
+  });
+}
 
 export const useStore = create<State>((set, get) => ({
   walls: [],
@@ -115,23 +141,32 @@ export const useStore = create<State>((set, get) => ({
   gridSize: 0.1,
   selectedId: null,
   pendingWall: null,
-  pendingDoorWallId: null,
+  pendingDoor: null,
   pendingDim: null,
   hoverPoint: null,
 
-  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoorWallId: null, pendingDim: null, customPoints: [], selectedId: null }),
+  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedId: null }),
   setSnap: (v) => set({ snapEnabled: v }),
   setSelected: (id) => set({ selectedId: id }),
   setHoverPoint: (p) => set({ hoverPoint: p }),
   setPendingWall: (w) => set({ pendingWall: w }),
-  setPendingDoorWall: (id) => set({ pendingDoorWallId: id }),
+  setPendingDoor: (d) => set({ pendingDoor: d }),
   setPendingDim: (p) => set({ pendingDim: p }),
 
   addWall: (a, b) =>
     set((s) => ({ walls: [...s.walls, { id: uid(), a, b }], pendingWall: null })),
 
-  addDoor: (kind, wallId, t, width) =>
-    set((s) => ({ doors: [...s.doors, { id: uid(), kind, wallId, t, width }], pendingDoorWallId: null })),
+  addDoor: (a, b) => {
+    const width = dist(a, b);
+    const rot = Math.atan2(b.z - a.z, b.x - a.x);
+    set((s) => ({
+      doors: [
+        ...s.doors,
+        { id: uid(), x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rot, width, swing: 1 as const, hinge: 'start' as const },
+      ],
+      pendingDoor: null,
+    }));
+  },
 
   addDimension: (from, to, offset, label) =>
     set((s) => ({ dimensions: [...s.dimensions, { id: uid(), from, to, offset, label }] })),
@@ -157,10 +192,9 @@ export const useStore = create<State>((set, get) => ({
       dimensions: s.dimensions.filter((x) => x.id !== id),
       furniture: s.furniture.filter((x) => x.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
-      pendingDoorWallId: s.pendingDoorWallId === id ? null : s.pendingDoorWallId,
     })),
 
-  loadPlan: (p) => set({ ...p, selectedId: null, pendingWall: null, pendingDoorWallId: null, pendingDim: null }),
+  loadPlan: (p) => set({ ...p, doors: migrateDoors(p.doors, p.walls), selectedId: null, pendingWall: null, pendingDoor: null, pendingDim: null }),
   getPlan: () => {
     const { walls, doors, dimensions, furniture } = get();
     return { walls, doors, dimensions, furniture };

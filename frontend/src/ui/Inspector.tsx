@@ -46,13 +46,41 @@ export function Inspector() {
 
       {door && (
         <>
-          <Field label="Breite (m)">
-            <input
-              type="number" min={0.5} step={0.1}
-              value={door.width}
-              onChange={(e) => update(door.id, { width: Math.max(0.4, Number(e.target.value)) })}
-            />
-          </Field>
+          <div className="field-grid">
+            <Field label="Breite (m)">
+              <input
+                type="number" min={0.4} step={0.1}
+                value={Number(door.width.toFixed(2))}
+                onChange={(e) => update(door.id, { width: Math.max(0.4, Number(e.target.value)) })}
+              />
+            </Field>
+            <Field label="Öffnet nach">
+              <select
+                value={door.swing}
+                onChange={(e) => update(door.id, { swing: Number(e.target.value) as 1 | -1 })}
+              >
+                <option value={1}>rechts</option>
+                <option value={-1}>links</option>
+              </select>
+            </Field>
+            <Field label="Scharnier">
+              <select
+                value={door.hinge}
+                onChange={(e) => update(door.id, { hinge: e.target.value as 'start' | 'end' })}
+              >
+                <option value="start">Startseite</option>
+                <option value="end">Endseite</option>
+              </select>
+            </Field>
+            <Field label="Ausrichtung (°)">
+              <input
+                type="number" min={0} max={359} step={1}
+                value={Number((((door.rot * 180) / Math.PI) % 360 + 360) % 360 === 0 ? 0 : (((door.rot * 180) / Math.PI) % 360 + 360) % 360).toFixed(0)}
+                onChange={(e) => update(door.id, { rot: (Number(e.target.value) * Math.PI) / 180 })}
+              />
+            </Field>
+          </div>
+          <div className="hint">Tür per Drag verschieben – Andockt nicht automatisch, dafür gibt's Raster-Snap.</div>
         </>
       )}
 

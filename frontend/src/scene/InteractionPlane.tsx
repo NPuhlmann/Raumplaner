@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
+import { setOrbitControls } from './orbitControls';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
-import { closestOnSegment } from '../geometry';
 import type { Vec2 } from '../types';
 
 /**
@@ -17,11 +17,12 @@ export function InteractionPlane() {
   const walls = useStore((s) => s.walls);
   const pendingWall = useStore((s) => s.pendingWall);
   const pendingDim = useStore((s) => s.pendingDim);
+  const pendingDoor = useStore((s) => s.pendingDoor);
+  const setPendingDoor = useStore((s) => s.setPendingDoor);
+  const addDoor = useStore((s) => s.addDoor);
   const addCustomPoint = useStore((s) => s.addCustomPoint);
   const addWall = useStore((s) => s.addWall);
   const setPendingWall = useStore((s) => s.setPendingWall);
-  const setPendingDoorWall = useStore((s) => s.setPendingDoorWall);
-  const addDoor = useStore((s) => s.addDoor);
   const setPendingDim = useStore((s) => s.setPendingDim);
   const addDimension = useStore((s) => s.addDimension);
   const setSelected = useStore((s) => s.setSelected);
@@ -50,17 +51,16 @@ export function InteractionPlane() {
         return;
       }
       if (tool === 'door') {
-        // find closest wall within 0.5 m
-        let best: { wallId: string; t: number; distance: number } | null = null;
-        for (const w of walls) {
-          const c = closestOnSegment(raw, w.a, w.b);
-          if (!best || c.distance < best.distance) best = { wallId: w.id, t: c.t, distance: c.distance };
-        }
-        if (best && best.distance < 0.5) {
-          const len = walls.find((w) => w.id === best!.wallId)!;
-          const wallLen = Math.hypot(len.b.x - len.a.x, len.b.z - len.a.z);
-          const t = Math.max(0.5, Math.min(wallLen - 0.5, best.t));
-          addDoor('wall', best.wallId, t, 0.9);
+        // door is a free segment between two (docked) points
+        const p = snapEndpoint(snapPt(raw));
+        if (!pendingDoor) {
+          setPendingDoor({ a: p, b: p });
+        } else {
+          if (Math.hypot(p.x - pendingDoor.a.x, p.z - pendingDoor.a.z) > 0.3) {
+            addDoor(pendingDoor.a, p);
+          } else {
+            setPendingDoor(null);
+          }
         }
         return;
       }
@@ -87,7 +87,7 @@ export function InteractionPlane() {
         setSelected(null);
       }
     },
-    [tool, pendingWall, pendingDim, walls, snapPt, setPendingWall, addWall, addCustomPoint, setPendingDoorWall, addDoor, setPendingDim, addDimension, setSelected]
+    [tool, pendingWall, pendingDim, pendingDoor, walls, snapPt, setPendingWall, addWall, addCustomPoint, setPendingDoor, addDoor, setPendingDim, addDimension, setSelected]
   );
 
   const onPointerMove = useCallback(
@@ -174,6 +174,7 @@ export function SceneSetup() {
       <>
         <OrbitControls
           makeDefault
+          ref={setOrbitControls}
           enableDamping
           dampingFactor={0.15}
           rotateSpeed={0.5}

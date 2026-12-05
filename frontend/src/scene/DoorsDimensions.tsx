@@ -1,59 +1,162 @@
+import { useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
-import { useStore } from '../store';
+import type { ThreeEvent } from '@react-three/fiber';
+import { useStore, snap } from '../store';
+import { getOrbitControls } from './orbitControls';
 import type { Door, Dimension, Wall } from '../types';
 
 const DOOR_HEIGHT = 2.1;
 
 export function Doors() {
   const doors = useStore((s) => s.doors);
-  const walls = useStore((s) => s.walls);
   const selectedId = useStore((s) => s.selectedId);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
 
   return (
     <group>
-      {doors.map((d) => {
-        const wall = walls.find((w) => w.id === d.wallId);
-        if (!wall) return null;
-        const len = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
-        const ux = len === 0 ? 0 : (wall.b.x - wall.a.x) / len;
-        const uz = len === 0 ? 0 : (wall.b.z - wall.a.z) / len;
-        const px = wall.a.x + ux * d.t;
-        const pz = wall.a.z + uz * d.t;
-        const angle = Math.atan2(uz, ux);
-        const selected = selectedId === d.id;
-
-        // swing arc: door leaf + quarter circle
-        const leafLen = Math.min(d.width, len);
-        const h1 = { x: px + ux * (leafLen / 2), z: pz + uz * (leafLen / 2) };
-        const arcPts: [number, number, number][] = [];
-        for (let i = 0; i <= 16; i++) {
-          const a = (Math.PI / 2) * (i / 16);
-          // rotate (ux,uz) by 90 degrees
-          const rx = -uz, rz = ux;
-          arcPts.push([px + leafLen * (Math.cos(a) * ux + Math.sin(a) * rx), 0.02, pz + leafLen * (Math.cos(a) * uz + Math.sin(a) * rz)]);
-        }
-
-        return (
-          <group key={d.id}>
-            {/* door leaf lying in the swing plane */}
-            <mesh
-              position={[h1.x, DOOR_HEIGHT / 2, h1.z]}
-              rotation={[0, -angle, 0]}
-              onClick={tool === 'select' ? (e) => { e.stopPropagation(); setSelected(d.id); } : undefined}
-            >
-              <boxGeometry args={[leafLen, DOOR_HEIGHT, 0.05]} />
-              <meshStandardMaterial color={selected ? '#4f9cf9' : '#c88a3c'} transparent opacity={0.85} />
-            </mesh>
-            <Line points={arcPts} color={selected ? '#4f9cf9' : '#c88a3c'} lineWidth={1.5} />
-            <Html position={[px, DOOR_HEIGHT + 0.15, pz]} center distanceFactor={10}>
-              <div className="label label-door">{d.width.toFixed(2)} m</div>
-            </Html>
-          </group>
-        );
-      })}
+      {doors.map((d) => (
+        <DoorMesh
+          key={d.id}
+          door={d}
+          selected={selectedId === d.id}
+          interactive={tool === 'select'}
+          onSelect={() => setSelected(d.id)}
+        />
+      ))}
     </group>
+  );
+}
+
+function DoorMesh({ door: d, selected, interactive, onSelect }: {
+  door: Door;
+  selected: boolean;
+  interactive: boolean;
+  onSelect: () => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const hit = useRef(new THREE.Vector3());
+  const dragOffset = useRef<{ dx: number; dz: number } | null>(null);
+  const snapEnabled = useStore((s) => s.snapEnabled);
+  const gridSize = useStore((s) => s.gridSize);
+  const update = useStore((s) => s.update);
+
+  const color = selected ? '#4f9cf9' : '#c88a3c';
+  const w = d.width;
+
+  // geometry in local space: hinge at one end of the segment, leaf swings
+  const hingeAtStart = d.hinge === 'start';
+  const hx = hingeAtStart ? -w / 2 : w / 2; // hinge x in local coords
+  const leafDir = hingeAtStart ? 1 : -1; // leaf extends from hinge toward other end
+
+  // door leaf shown at 90° open (perpendicular to the doorway), swing side
+  // determines which way it opens
+  const leafAngle = d.swing * (Math.PI / 2); // around hinge
+
+  // swing arc on the floor (quarter circle from closed to open)
+  const arcPts: [number, number, number][] = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = (leafAngle * i) / 16;
+    // leaf direction rotated from the closed position (along leafDir * X)
+    const dx = Math.cos(a) * w * leafDir;
+    const dz = Math.sin(a) * w * leafDir * d.swing;
+    arcPts.push([hx + dx, 0.02, dz]);
+  }
+
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (!interactive) return;
+    e.stopPropagation();
+    onSelect();
+    dragOffset.current = { dx: d.x - e.point.x, dz: d.z - e.point.z };
+    setDragging(true);
+    (e.target as Element).setPointerCapture(e.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = false;
+  };
+  const onMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragging || !dragOffset.current) return;
+    e.stopPropagation();
+    if (!e.ray.intersectPlane(plane.current, hit.current)) return;
+    let x = hit.current.x + dragOffset.current.dx;
+    let z = hit.current.z + dragOffset.current.dz;
+    if (snapEnabled) {
+      x = snap(x, gridSize);
+      z = snap(z, gridSize);
+    }
+    update(d.id, { x, z });
+  };
+  const onUp = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragging) return;
+    e.stopPropagation();
+    setDragging(false);
+    dragOffset.current = null;
+    (e.target as Element).releasePointerCapture(e.pointerId);
+    const controls = getOrbitControls();
+    if (controls) controls.enabled = true;
+  };
+
+  return (
+    <group position={[d.x, 0, d.z]} rotation={[0, -d.rot, 0]}>
+      {/* door frame segment (thin, full height, marks the opening) */}
+      <mesh
+        position={[0, DOOR_HEIGHT / 2, 0]}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+      >
+        <boxGeometry args={[w, DOOR_HEIGHT, 0.06]} />
+        <meshStandardMaterial color={color} transparent opacity={0.35} />
+      </mesh>
+
+      {/* door leaf at 90° open, hinged at one end */}
+      <mesh
+        position={[
+          hx + Math.cos(leafAngle) * (w / 2) * leafDir,
+          DOOR_HEIGHT / 2,
+          Math.sin(leafAngle) * (w / 2) * leafDir * d.swing,
+        ]}
+        rotation={[0, -leafAngle * leafDir * d.swing, 0]}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+      >
+        <boxGeometry args={[w, DOOR_HEIGHT, 0.05]} />
+        <meshStandardMaterial color={color} transparent opacity={0.9} />
+      </mesh>
+
+      {/* swing arc */}
+      <Line points={arcPts} color={color} lineWidth={1.5} />
+
+      <Html position={[0, DOOR_HEIGHT + 0.15, 0]} center distanceFactor={10}>
+        <div className="label label-door">{w.toFixed(2)} m</div>
+      </Html>
+    </group>
+  );
+}
+
+/** Ghost door segment while placing a door (two clicks). */
+export function PendingDoor() {
+  const pending = useStore((s) => s.pendingDoor);
+  const hoverPoint = useStore((s) => s.hoverPoint);
+  const snapEnabled = useStore((s) => s.snapEnabled);
+  const gridSize = useStore((s) => s.gridSize);
+  if (!pending) return null;
+  const b = hoverPoint ?? pending.a;
+  const bx = snapEnabled ? snap(b.x, gridSize) : b.x;
+  const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
+  const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
+  const angle = Math.atan2(bz - pending.a.z, bx - pending.a.x);
+  if (len < 0.01) return null;
+  return (
+    <mesh
+      position={[(pending.a.x + bx) / 2, DOOR_HEIGHT / 2, (pending.a.z + bz) / 2]}
+      rotation={[0, -angle, 0]}
+    >
+      <boxGeometry args={[len, DOOR_HEIGHT, 0.06]} />
+      <meshStandardMaterial color="#c88a3c" transparent opacity={0.5} />
+    </mesh>
   );
 }
 

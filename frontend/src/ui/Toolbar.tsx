@@ -4,7 +4,7 @@ import type { FurnitureKind } from '../types';
 const TOOLS: { id: string; label: string; hint: string }[] = [
   { id: 'select', label: '↖ Auswählen', hint: 'Möbel & Wände anklicken & verschieben. Ausgewählte Wände: blaue Kugeln an den Endpunkten verschieben (Länge/Winkel ändern) oder ganze Wand am Körper ziehen. Entf = löschen.' },
   { id: 'wall', label: '▬ Wand', hint: 'Klick = Wandstart, zweiter Klick = Wandende. Rechtsklick/ESC bricht ab.' },
-  { id: 'door', label: '🚪 Tür', hint: 'In die Nähe einer Wand klicken (≤ 0,5 m). Türbreite im Inspektoren-Feld änderbar.' },
+  { id: 'door', label: '🚪 Tür', hint: 'Zwei Klicks = Türbreite (dockt an Wandenden). Im Auswähl-Modus verschiebbar; Öffnungsrichtung (links/rechts), Scharnier und Breite im Inspektor.' },
   { id: 'dimension', label: '↔ Maß', hint: 'Zwei Klicks für eine Maßlinie (Abstand). Label im Inspektoren-Feld änderbar.' },
   { id: 'furniture', label: '🪑 Möbel', hint: 'Klick platziert das gewählte Möbel an der Position.' },
   { id: 'custom', label: '✏ Eigene Form', hint: 'Umriss zeichnen (Klicks) mit Rechtsklick/ESC abschließen, dann Größe im Inspektoren.' },
