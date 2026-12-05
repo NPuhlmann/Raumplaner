@@ -34,6 +34,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   interactive: boolean;
   onSelect: () => void;
 }) {
+  const showLabels = useStore((s) => s.showLabels);
   const color = selected ? '#4f9cf9' : '#c88a3c';
   const w = d.width;
 
@@ -97,9 +98,11 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
       {/* swing arc */}
       <Line points={arcPts} color={color} lineWidth={1.5} />
 
-      <Html position={[0, DOOR_HEIGHT + 0.15, 0]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
-        <div className="label label-door">{w.toFixed(2)} m</div>
-      </Html>
+      {showLabels && (
+        <Html position={[0, DOOR_HEIGHT + 0.15, 0]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
+          <div className="label label-door">{w.toFixed(2)} m</div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -130,6 +133,7 @@ export function PendingDoor() {
 
 export function Dimensions() {
   const dimensions = useStore((s) => s.dimensions);
+  const showLabels = useStore((s) => s.showLabels);
   const selectedId = useStore((s) => s.selectedId);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
@@ -157,9 +161,11 @@ export function Dimensions() {
             <Line points={[[p1.x, 0.02, p1.z], [p2.x, 0.02, p2.z]]} color={color} lineWidth={2} onClick={tool === 'select' ? (e) => { e.stopPropagation(); setSelected(dim.id); } : undefined} />
             <Line points={[[p1.x - nx * tick, 0.02, p1.z - nz * tick], [p1.x + nx * tick, 0.02, p1.z + nz * tick]]} color={color} lineWidth={2} />
             <Line points={[[p2.x - nx * tick, 0.02, p2.z - nz * tick], [p2.x + nx * tick, 0.02, p2.z + nz * tick]]} color={color} lineWidth={2} />
-            <Html position={[mid.x, 0.1, mid.z]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
-              <div className="label label-dim">{dim.label}</div>
-            </Html>
+            {showLabels && (
+              <Html position={[mid.x, 0.1, mid.z]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
+                <div className="label label-dim">{dim.label}</div>
+              </Html>
+            )}
           </group>
         );
       })}
@@ -171,7 +177,8 @@ export function Dimensions() {
 export function WallLabels() {
   const walls = useStore((s) => s.walls);
   const tool = useStore((s) => s.tool);
-  if (tool === 'select') return null;
+  const showLabels = useStore((s) => s.showLabels);
+  if (tool === 'select' || !showLabels) return null;
   return (
     <group>
       {walls.map((w: Wall) => {

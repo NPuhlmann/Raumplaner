@@ -40,6 +40,9 @@ interface State extends Plan {
   cancelCustom: () => void;
   snapEnabled: boolean;
   gridSize: number;
+  /** toggle 3D labels (furniture, dimensions, doors, wall lengths) */
+  showLabels: boolean;
+  setShowLabels: (v: boolean) => void;
   /** true while a wall/door drag is active (enables the capture bridge) */
   dragActive: boolean;
   setDragActive: (v: boolean) => void;
@@ -142,6 +145,8 @@ export const useStore = create<State>((set, get) => ({
   cancelCustom: () => set({ customPoints: [] }),
   snapEnabled: true,
   gridSize: 0.1,
+  showLabels: true,
+  setShowLabels: (v) => set({ showLabels: v }),
   dragActive: false,
   setDragActive: (v) => set({ dragActive: v }),
   selectedId: null,

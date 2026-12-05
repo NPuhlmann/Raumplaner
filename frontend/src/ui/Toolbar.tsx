@@ -77,6 +77,7 @@ export function Toolbar() {
           <input type="checkbox" checked={snapEnabled} onChange={(e) => setSnap(e.target.checked)} />
           Raster-Snap (10 cm)
         </label>
+        <LabelsToggle />
         <button className="tool-btn" onClick={() => setViewMode(viewMode === 'top' ? 'free' : 'top')}>
           {viewMode === 'top' ? '🛰 Schrägansicht' : '🛰 Vogelperspektive'}
         </button>
@@ -84,6 +85,17 @@ export function Toolbar() {
 
       {active && <div className="hint">{active.hint}</div>}
     </div>
+  );
+}
+
+function LabelsToggle() {
+  const showLabels = useStore((s) => s.showLabels);
+  const setShowLabels = useStore((s) => s.setShowLabels);
+  return (
+    <label>
+      <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
+      Beschriftungen einblenden
+    </label>
   );
 }
 

@@ -56,6 +56,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
   const selectedId = useStore((s) => s.selectedId);
   const tool = useStore((s) => s.tool);
   const setSelected = useStore((s) => s.setSelected);
+  const showLabels = useStore((s) => s.showLabels);
   const selected = selectedId === f.id;
 
   const edgeColor = overlapping ? '#e03030' : '#000000';
@@ -92,7 +93,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
       )}
 
       {/* label */}
-      {f.label && (
+      {f.label && showLabels && (
         <Html position={[0, f.h + 0.25, 0]} center distanceFactor={10} wrapperClass="label-wrapper" portal={getHtmlPortalTarget()}>
           <div className={`label label-furniture ${overlapping ? 'label-overlap' : ''}`}>
             {f.label}
