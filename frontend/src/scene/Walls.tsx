@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
-import { getOrbitControls } from './orbitControls';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -96,9 +95,7 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     setDragging(true);
-    (e.target as Element).setPointerCapture(e.pointerId);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = false;
+    (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
@@ -116,9 +113,7 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     if (!dragging) return;
     e.stopPropagation();
     setDragging(false);
-    (e.target as Element).releasePointerCapture(e.pointerId);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = true;
+    (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
   };
 
   return (
@@ -143,10 +138,7 @@ const wallDragHit = new THREE.Vector3();
 function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
   if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
   wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
-  (e.target as Element).setPointerCapture(e.pointerId);
-  // freeze camera controls while dragging so the view does not rotate
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = false;
+  (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
 }
 
 function onWallDrag(e: ThreeEvent<PointerEvent>) {
@@ -170,9 +162,7 @@ function endWallDrag(e: ThreeEvent<PointerEvent>) {
   if (!wallDrag) return;
   e.stopPropagation();
   wallDrag = null;
-  (e.target as Element).releasePointerCapture(e.pointerId);
-  const controls = getOrbitControls();
-  if (controls) controls.enabled = true;
+  (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
 }
 
 

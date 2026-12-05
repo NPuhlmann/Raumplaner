@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap } from '../store';
-import { getOrbitControls } from './orbitControls';
 import type { Door, Dimension, Wall } from '../types';
 
 const DOOR_HEIGHT = 2.1;
@@ -66,14 +65,12 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!interactive) return;
     e.stopPropagation();
     onSelect();
+    if (!interactive) return;
     dragOffset.current = { dx: d.x - e.point.x, dz: d.z - e.point.z };
     setDragging(true);
-    (e.target as Element).setPointerCapture(e.pointerId);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = false;
+    (e.nativeEvent.target as Element)?.setPointerCapture?.(e.nativeEvent.pointerId);
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging || !dragOffset.current) return;
@@ -92,9 +89,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     e.stopPropagation();
     setDragging(false);
     dragOffset.current = null;
-    (e.target as Element).releasePointerCapture(e.pointerId);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = true;
+    (e.nativeEvent.target as Element)?.releasePointerCapture?.(e.nativeEvent.pointerId);
   };
 
   return (
