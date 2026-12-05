@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Line } from '@react-three/drei';
+import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap } from '../store';
-import type { Wall } from '../types';
+import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
 const WALL_THICKNESS = 0.1;
+const HANDLE_SIZE = 0.18;
 
 export function Walls() {
   const walls = useStore((s) => s.walls);
@@ -16,17 +19,24 @@ export function Walls() {
   return (
     <group>
       {walls.map((w) => (
-        <WallMesh key={w.id} wall={w} doorT={doors.filter((d) => d.kind === 'wall' && d.wallId === w.id)} selected={selectedId === w.id} clickable={tool === 'select'} onSelect={() => setSelected(w.id)} />
+        <WallMesh
+          key={w.id}
+          wall={w}
+          doorT={doors.filter((d) => d.kind === 'wall' && d.wallId === w.id)}
+          selected={selectedId === w.id}
+          interactive={tool === 'select'}
+          onSelect={() => setSelected(w.id)}
+        />
       ))}
     </group>
   );
 }
 
-function WallMesh({ wall, doorT, selected, clickable, onSelect }: {
+function WallMesh({ wall, doorT, selected, interactive, onSelect }: {
   wall: Wall;
   doorT: { t: number; width: number; id: string }[];
   selected: boolean;
-  clickable: boolean;
+  interactive: boolean;
   onSelect: () => void;
 }) {
   // segments of wall split by doors (doors create openings)
@@ -66,7 +76,10 @@ function WallMesh({ wall, doorT, selected, clickable, onSelect }: {
             key={i}
             position={[cx, WALL_HEIGHT / 2, cz]}
             rotation={[0, -angle, 0]}
-            onClick={clickable ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
+            onClick={interactive ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
+            onPointerDown={interactive ? (e) => startWallDrag(e, wall) : undefined}
+            onPointerMove={interactive ? onWallDrag : undefined}
+            onPointerUp={interactive ? endWallDrag : undefined}
             castShadow
             receiveShadow
           >
@@ -75,6 +88,7 @@ function WallMesh({ wall, doorT, selected, clickable, onSelect }: {
           </mesh>
         );
       })}
+
       {/* selection highlight line */}
       {selected && (
         <Line
@@ -86,8 +100,98 @@ function WallMesh({ wall, doorT, selected, clickable, onSelect }: {
           lineWidth={3}
         />
       )}
+
+      {/* endpoint drag handles (only while selected) */}
+      {selected && interactive && (
+        <>
+          <EndpointHandle point={wall.a} which="a" wallId={wall.id} />
+          <EndpointHandle point={wall.b} which="b" wallId={wall.id} />
+        </>
+      )}
     </group>
   );
+}
+
+/** Draggable sphere at a wall endpoint: changes length and angle. */
+function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b'; wallId: string }) {
+  const update = useStore((s) => s.update);
+  const [dragging, setDragging] = useState(false);
+  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const hit = useRef(new THREE.Vector3());
+  const snapEnabled = useStore((s) => s.snapEnabled);
+  const gridSize = useStore((s) => s.gridSize);
+
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    setDragging(true);
+    (e.target as Element).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragging) return;
+    e.stopPropagation();
+    if (!e.ray.intersectPlane(plane.current, hit.current)) return;
+    let x = hit.current.x;
+    let z = hit.current.z;
+    if (snapEnabled) {
+      x = snap(x, gridSize);
+      z = snap(z, gridSize);
+    }
+    update(wallId, { [which]: { x, z } } as any);
+  };
+  const onUp = (e: ThreeEvent<PointerEvent>) => {
+    if (!dragging) return;
+    e.stopPropagation();
+    setDragging(false);
+    (e.target as Element).releasePointerCapture(e.pointerId);
+  };
+
+  return (
+    <mesh
+      position={[point.x, WALL_HEIGHT / 2, point.z]}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+    >
+      <sphereGeometry args={[HANDLE_SIZE, 16, 16]} />
+      <meshStandardMaterial color={dragging ? '#2b6cb0' : '#4f9cf9'} />
+    </mesh>
+  );
+}
+
+/* ---------- drag whole wall (translate both endpoints) ---------- */
+
+let wallDrag: { wallId: string; startX: number; startZ: number; a: Vec2; b: Vec2 } | null = null;
+const wallDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const wallDragHit = new THREE.Vector3();
+
+function startWallDrag(e: ThreeEvent<PointerEvent>, wall: Wall) {
+  if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
+  wallDrag = { wallId: wall.id, startX: wallDragHit.x, startZ: wallDragHit.z, a: wall.a, b: wall.b };
+  (e.target as Element).setPointerCapture(e.pointerId);
+}
+
+function onWallDrag(e: ThreeEvent<PointerEvent>) {
+  if (!wallDrag) return;
+  e.stopPropagation();
+  if (!e.ray.intersectPlane(wallDragPlane, wallDragHit)) return;
+  let dx = wallDragHit.x - wallDrag.startX;
+  let dz = wallDragHit.z - wallDrag.startZ;
+  const { snapEnabled, gridSize } = useStore.getState();
+  if (snapEnabled) {
+    dx = snap(dx, gridSize);
+    dz = snap(dz, gridSize);
+  }
+  useStore.getState().update(wallDrag.wallId, {
+    a: { x: wallDrag.a.x + dx, z: wallDrag.a.z + dz },
+    b: { x: wallDrag.b.x + dx, z: wallDrag.b.z + dz },
+  } as any);
+}
+
+function endWallDrag(e: ThreeEvent<PointerEvent>) {
+  if (!wallDrag) return;
+  e.stopPropagation();
+  wallDrag = null;
+  (e.target as Element).releasePointerCapture(e.pointerId);
 }
 
 /** Ghost wall preview while drawing. */
@@ -116,4 +220,3 @@ export function PendingWall() {
 }
 
 export { WALL_HEIGHT, WALL_THICKNESS };
-export type { Wall };

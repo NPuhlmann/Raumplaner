@@ -57,9 +57,33 @@ export function Inspector() {
       )}
 
       {wall && (
-        <Field label="Länge (auto)">
-          <input value={dist(wall.a, wall.b).toFixed(2) + ' m'} readOnly />
-        </Field>
+        <>
+          <Field label="Länge (m)">
+            <input
+              type="number" min={0.1} step={0.1}
+              value={Number(dist(wall.a, wall.b).toFixed(2))}
+              onChange={(e) => resizeWall(wall, Number(e.target.value))}
+            />
+          </Field>
+          <div className="field-grid">
+            <Field label="Start X (m)">
+              <input type="number" step={0.1} value={Number(wall.a.x.toFixed(2))}
+                onChange={(e) => update(wall.id, { a: { x: Number(e.target.value), z: wall.a.z } })} />
+            </Field>
+            <Field label="Start Z (m)">
+              <input type="number" step={0.1} value={Number(wall.a.z.toFixed(2))}
+                onChange={(e) => update(wall.id, { a: { x: wall.a.x, z: Number(e.target.value) } })} />
+            </Field>
+            <Field label="Ende X (m)">
+              <input type="number" step={0.1} value={Number(wall.b.x.toFixed(2))}
+                onChange={(e) => update(wall.id, { b: { x: Number(e.target.value), z: wall.b.z } })} />
+            </Field>
+            <Field label="Ende Z (m)">
+              <input type="number" step={0.1} value={Number(wall.b.z.toFixed(2))}
+                onChange={(e) => update(wall.id, { b: { x: wall.b.x, z: Number(e.target.value) } })} />
+            </Field>
+          </div>
+        </>
       )}
     </div>
   );
@@ -112,6 +136,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(b.x - a.x, b.z - a.z);
+
+/** Change wall length keeping direction and start point fixed. */
+function resizeWall(wall: { id: string; a: { x: number; z: number }; b: { x: number; z: number } }, newLen: number) {
+  const len = dist(wall.a, wall.b);
+  if (len === 0 || newLen <= 0) return;
+  const ux = (wall.b.x - wall.a.x) / len;
+  const uz = (wall.b.z - wall.a.z) / len;
+  useStore.getState().update(wall.id, {
+    b: { x: wall.a.x + ux * newLen, z: wall.a.z + uz * newLen },
+  });
+}
 
 /** Global keyboard shortcuts: ESC cancels, Delete removes selection. */
 export function useShortcuts() {
