@@ -29,7 +29,7 @@ await page.mouse.down(); await sleep(100);
 await page.mouse.move(p.x, p.y - 100, { steps: 8 }); await sleep(100);
 await page.mouse.up(); await sleep(250);
 st = await page.evaluate(() => ({ wall: window.__store.getState().walls[0], cam: window.__cameraPos() }));
-const movedZ = Math.abs(st.wall.a.z - (-2)) > 0.5;
+const movedZ = Math.abs(st.wall.a.z - (-2)) > 0.5 && Math.abs(st.wall.a.x - (-2)) < 0.15;
 const camSame = Math.abs(camBefore.y - st.cam.y) < 0.01 && Math.abs(camBefore.x - st.cam.x) < 0.01;
 console.log('T2 wall drag pure-Z:', movedZ ? 'PASS' : 'FAIL', '| camera static:', camSame ? 'PASS' : 'FAIL', '| wall:', JSON.stringify(st.wall.a));
 

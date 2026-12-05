@@ -4,6 +4,8 @@ import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap, snapEndpoint } from '../store';
 import { getOrbitControls } from './orbitControls';
+import { endFurnDrag, isFurnDragging, moveFurnDrag } from './Furniture';
+import { endDoorDrag, isDoorDragging, moveDoorDrag } from './DoorsDimensions';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -47,7 +49,11 @@ function CaptureBridge() {
     // Safety net: a pointerup/lostpointercapture that never reaches the
     // canvas (released outside the window, OS gesture, etc.) must not leave
     // the wall stuck to the cursor.
-    const onUp = () => endWallDrag();
+    const onUp = () => {
+      endWallDrag();
+      endFurnDrag();
+      endDoorDrag();
+    };
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
@@ -59,16 +65,21 @@ function CaptureBridge() {
 
   return (
     <mesh
-      position={[0, 1.25, 0]}
+      position={[0, 0.05, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
       onPointerMove={(e) => {
+        if (!wallDrag && !isFurnDragging() && !isDoorDragging()) return;
         e.stopPropagation();
-        if (!wallDrag) return;
         if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-        onWallDragMove(hit.current.x, hit.current.z);
+        if (wallDrag) onWallDragMove(hit.current.x, hit.current.z);
+        else if (isFurnDragging()) moveFurnDrag(hit.current.x, hit.current.z);
+        else moveDoorDrag(hit.current.x, hit.current.z);
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
         endWallDrag();
+        endFurnDrag();
+        endDoorDrag();
       }}
     >
       <planeGeometry args={[400, 400]} />

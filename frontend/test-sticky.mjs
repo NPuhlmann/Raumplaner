@@ -19,7 +19,8 @@ async function stickyTest(kind) {
     const s = window.__store.getState();
     s.clearAll();
     if (k === 'wall') s.addWall({ x: 0, z: 0 }, { x: 2, z: 0 });
-    else s.addDoor({ x: -0.45, z: 0 }, { x: 0.45, z: 0 });
+    else if (k === 'door') s.addDoor({ x: -0.45, z: 0 }, { x: 0.45, z: 0 });
+    else s.addFurniture({ kind: 'sofa', x: 0, z: 0, rot: 0, w: 2, d: 0.9, h: 0.85, label: 'Sofa' });
     s.setTool('select');
   }, kind);
   await sleep(400);
@@ -33,7 +34,8 @@ async function stickyTest(kind) {
   // state right after release
   const after = await page.evaluate((k) => {
     const s = window.__store.getState();
-    return { dragActive: s.dragActive, pos: k === 'wall' ? s.walls[0].a : { x: s.doors[0].x, z: s.doors[0].z } };
+    const ent = k === 'wall' ? s.walls[0] : k === 'door' ? s.doors[0] : s.furniture[0];
+    return { dragActive: s.dragActive, pos: { x: ent.x ?? ent.a.x, z: ent.z ?? ent.a.z } };
   }, kind);
 
   // now move the mouse far away WITHOUT button, then check nothing moved
@@ -41,7 +43,8 @@ async function stickyTest(kind) {
   await sleep(300);
   const later = await page.evaluate((k) => {
     const s = window.__store.getState();
-    return { pos: k === 'wall' ? s.walls[0].a : { x: s.doors[0].x, z: s.doors[0].z } };
+    const ent = k === 'wall' ? s.walls[0] : k === 'door' ? s.doors[0] : s.furniture[0];
+    return { pos: { x: ent.x ?? ent.a.x, z: ent.z ?? ent.a.z } };
   }, kind);
 
   const stuck = Math.abs(after.pos.x - later.pos.x) > 0.05 || Math.abs(after.pos.z - later.pos.z) > 0.05;
@@ -53,6 +56,7 @@ async function stickyTest(kind) {
 
 await stickyTest('wall');
 await stickyTest('door');
+await stickyTest('furn');
 
 // also: release OUTSIDE the canvas (window edge) must end the drag
 await page.evaluate(() => { const s = window.__store.getState(); s.clearAll(); s.addWall({ x: 0, z: 0 }, { x: 2, z: 0 }); s.setTool('select'); });

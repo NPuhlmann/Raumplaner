@@ -33,7 +33,7 @@ function ViewSync() {
   }, [camera, gl]);
   useEffect(() => {
     if (viewMode === 'top') {
-      camera.position.set(0.01, 25, 0.01);
+      camera.position.set(0, 25, 0.0001);
       if (controls) { controls.target.set(0, 0, 0); controls.update(); }
     }
   }, [viewMode, camera, controls]);
@@ -51,7 +51,7 @@ export function Scene() {
   }, []);
   return (
     <div ref={portalRef} style={{ position: 'absolute', inset: 0 }}>
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0.01, 25, 0.01] }} style={{ background: '#e8e4dc' }}>
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0, 25, 0.0001] }} style={{ background: '#e8e4dc' }}>
         <ViewSync />
         <SceneSetup />
         <InteractionPlane />

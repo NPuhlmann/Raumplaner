@@ -1,5 +1,3 @@
-import { useRef, useState } from 'react';
-import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
@@ -36,14 +34,6 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   interactive: boolean;
   onSelect: () => void;
 }) {
-  const [dragging, setDragging] = useState(false);
-  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
-  const hit = useRef(new THREE.Vector3());
-  const dragOffset = useRef<{ dx: number; dz: number } | null>(null);
-  const snapEnabled = useStore((s) => s.snapEnabled);
-  const gridSize = useStore((s) => s.gridSize);
-  const update = useStore((s) => s.update);
-
   const color = selected ? '#4f9cf9' : '#c88a3c';
   const w = d.width;
 
@@ -70,36 +60,11 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     e.stopPropagation();
     onSelect();
     if (!interactive) return;
-    dragOffset.current = { dx: d.x - e.point.x, dz: d.z - e.point.z };
-    setDragging(true);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = false;
-    useStore.getState().setDragActive(true);
+    startDoorDrag(d.id, e.point.x, e.point.z);
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     onSelect();
-  };
-  const onMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragging || !dragOffset.current) return;
-    e.stopPropagation();
-    if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-    let x = hit.current.x + dragOffset.current.dx;
-    let z = hit.current.z + dragOffset.current.dz;
-    if (snapEnabled) {
-      x = snap(x, gridSize);
-      z = snap(z, gridSize);
-    }
-    update(d.id, { x, z });
-  };
-  const onUp = (e?: ThreeEvent<PointerEvent>) => {
-    if (!dragging) return;
-    e?.stopPropagation();
-    setDragging(false);
-    dragOffset.current = null;
-    useStore.getState().setDragActive(false);
-    const controls = getOrbitControls();
-    if (controls) controls.enabled = true;
   };
 
   return (
@@ -109,9 +74,6 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
         position={[0, DOOR_HEIGHT / 2, 0]}
         onClick={onClick}
         onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerOut={onUp}
       >
         <boxGeometry args={[w, DOOR_HEIGHT, 0.06]} />
         <meshStandardMaterial color={color} transparent opacity={0.35} />
@@ -127,9 +89,6 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
         rotation={[0, -leafAngle * leafDir * d.swing, 0]}
         onClick={onClick}
         onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerOut={onUp}
       >
         <boxGeometry args={[w, DOOR_HEIGHT, 0.05]} />
         <meshStandardMaterial color={color} transparent opacity={0.9} />
@@ -228,3 +187,39 @@ export function WallLabels() {
 }
 
 export type { Door, Dimension };
+/* ---------- door drag via capture bridge (same pattern as walls/furniture) ---------- */
+
+let doorDrag: { id: string; dx: number; dz: number } | null = null;
+
+export function startDoorDrag(id: string, px: number, pz: number) {
+  const door = useStore.getState().doors.find((x) => x.id === id);
+  if (!door) return;
+  doorDrag = { id, dx: door.x - px, dz: door.z - pz };
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = false;
+  useStore.getState().setDragActive(true);
+}
+
+export function moveDoorDrag(wx: number, wz: number) {
+  if (!doorDrag) return;
+  const { snapEnabled, gridSize, update } = useStore.getState();
+  let x = wx + doorDrag.dx;
+  let z = wz + doorDrag.dz;
+  if (snapEnabled) {
+    x = snap(x, gridSize);
+    z = snap(z, gridSize);
+  }
+  update(doorDrag.id, { x, z });
+}
+
+export function endDoorDrag() {
+  if (!doorDrag) return;
+  doorDrag = null;
+  useStore.getState().setDragActive(false);
+  const controls = getOrbitControls();
+  if (controls) controls.enabled = true;
+}
+
+export function isDoorDragging(): boolean {
+  return doorDrag !== null;
+}
