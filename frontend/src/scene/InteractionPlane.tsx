@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, snap } from '../store';
+import { useStore, snap, snapEndpoint } from '../store';
 import { closestOnSegment } from '../geometry';
 import type { Vec2 } from '../types';
 
@@ -37,9 +37,10 @@ export function InteractionPlane() {
       const raw = { x: e.point.x, z: e.point.z };
       if (tool === 'wall') {
         if (!pendingWall) {
-          setPendingWall({ a: snapPt(raw), b: snapPt(raw) });
+          const p = snapEndpoint(snapPt(raw));
+          setPendingWall({ a: p, b: p });
         } else {
-          const b = snapPt(raw);
+          const b = snapEndpoint(snapPt(raw));
           if (Math.hypot(b.x - pendingWall.a.x, b.z - pendingWall.a.z) > 0.05) {
             addWall(pendingWall.a, b);
           } else {
@@ -173,10 +174,24 @@ export function SceneSetup() {
       <>
         <OrbitControls
           makeDefault
-          maxPolarAngle={Math.PI / 2.1}
-          minDistance={1}
-          maxDistance={80}
+          enableDamping
+          dampingFactor={0.15}
+          rotateSpeed={0.5}
+          zoomSpeed={0.6}
+          panSpeed={0.6}
+          maxPolarAngle={Math.PI / 2.05}
+          minDistance={2}
+          maxDistance={45}
           target={[0, 0, 0]}
+          onChange={(c: any) => {
+            // keep the orbit target near the plan so the room never disappears
+            const t = c?.target;
+            if (!t) return;
+            const max = 30;
+            t.x = Math.max(-max, Math.min(max, t.x));
+            t.z = Math.max(-max, Math.min(max, t.z));
+            t.y = 0;
+          }}
         />
         <ambientLight intensity={0.55} />
         <directionalLight

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, snap } from '../store';
+import { useStore, snap, snapEndpoint } from '../store';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -130,13 +130,13 @@ function EndpointHandle({ point, which, wallId }: { point: Vec2; which: 'a' | 'b
     if (!dragging) return;
     e.stopPropagation();
     if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-    let x = hit.current.x;
-    let z = hit.current.z;
+    let p: Vec2 = { x: hit.current.x, z: hit.current.z };
     if (snapEnabled) {
-      x = snap(x, gridSize);
-      z = snap(z, gridSize);
+      p = { x: snap(p.x, gridSize), z: snap(p.z, gridSize) };
     }
-    update(wallId, { [which]: { x, z } } as any);
+    // dock to nearby existing wall endpoints
+    p = snapEndpoint(p, wallId);
+    update(wallId, { [which]: p } as any);
   };
   const onUp = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
@@ -185,6 +185,26 @@ function onWallDrag(e: ThreeEvent<PointerEvent>) {
     a: { x: wallDrag.a.x + dx, z: wallDrag.a.z + dz },
     b: { x: wallDrag.b.x + dx, z: wallDrag.b.z + dz },
   } as any);
+}
+
+/** Walls sharing an endpoint with the given wall (docked connections). */
+export function dockedWalls(wallId: string): { wall: Wall; shared: Vec2; otherEnd: Vec2 }[] {
+  const walls = useStore.getState().walls;
+  const me = walls.find((w) => w.id === wallId);
+  if (!me) return [];
+  const TOL = 0.01;
+  const result: { wall: Wall; shared: Vec2; otherEnd: Vec2 }[] = [];
+  for (const w of walls) {
+    if (w.id === wallId) continue;
+    for (const [myEnd, myOther] of [[me.a, me.b], [me.b, me.a]] as const) {
+      for (const [wEnd, wOther] of [[w.a, w.b], [w.b, w.a]] as const) {
+        if (Math.hypot(myEnd.x - wEnd.x, myEnd.z - wEnd.z) < TOL) {
+          result.push({ wall: w, shared: myEnd, otherEnd: wOther });
+        }
+      }
+    }
+  }
+  return result;
 }
 
 function endWallDrag(e: ThreeEvent<PointerEvent>) {

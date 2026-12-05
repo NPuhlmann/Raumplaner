@@ -1,6 +1,26 @@
 import { create } from 'zustand';
 import type { Dimension, Door, Furniture, Plan, Tool, Vec2, Wall } from './types';
 
+const SNAP_ENDPOINT_DIST = 0.25;
+
+/** Snap a wall endpoint to the endpoint of an existing wall (andock). */
+export function snapEndpoint(p: Vec2, excludeId?: string): Vec2 {
+  const { walls } = useStore.getState();
+  let best: Vec2 | null = null;
+  let bestDist = SNAP_ENDPOINT_DIST;
+  for (const w of walls) {
+    if (w.id === excludeId) continue;
+    for (const end of [w.a, w.b]) {
+      const d = Math.hypot(end.x - p.x, end.z - p.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = end;
+      }
+    }
+  }
+  return best ?? p;
+}
+
 /** Patch accepted by update(): partial fields of any entity type. */
 export type EntityPatch = Partial<Wall> & Partial<Door> & Partial<Dimension> & Partial<Furniture>;
 

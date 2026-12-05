@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from '../store';
-import type { Door, Dimension, Furniture } from '../types';
+import type { Door, Dimension, Furniture, Vec2, Wall } from '../types';
 
 export function Inspector() {
   const selectedId = useStore((s) => s.selectedId);
@@ -58,6 +58,7 @@ export function Inspector() {
 
       {wall && (
         <>
+          <WallAngles wall={wall} />
           <Field label="Länge (m)">
             <input
               type="number" min={0.1} step={0.1}
@@ -121,6 +122,73 @@ function FurnitureFields({ f, update }: { f: Furniture; update: ReturnType<typeo
             onChange={(e) => update(f.id, { z: Number(e.target.value) })} />
         </Field>
       </div>
+    </>
+  );
+}
+
+/** Angle input for each docked connection of the selected wall. */
+function WallAngles({ wall }: { wall: Wall }) {
+  const walls = useStore((s) => s.walls);
+  const update = useStore((s) => s.update);
+  const TOL = 0.01;
+
+  const connections: { other: Wall; shared: Vec2; myOther: Vec2; theirOther: Vec2; angle: number }[] = [];
+  for (const w of walls) {
+    if (w.id === wall.id) continue;
+    for (const [myEnd, myOther] of [[wall.a, wall.b], [wall.b, wall.a]] as const) {
+      for (const [wEnd, wOther] of [[w.a, w.b], [w.b, w.a]] as const) {
+        if (Math.hypot(myEnd.x - wEnd.x, myEnd.z - wEnd.z) < TOL) {
+          // angle between the two wall directions at the shared point
+          const v1 = { x: myOther.x - myEnd.x, z: myOther.z - myEnd.z };
+          const v2 = { x: wOther.x - wEnd.x, z: wOther.z - wEnd.z };
+          const l1 = Math.hypot(v1.x, v1.z);
+          const l2 = Math.hypot(v2.x, v2.z);
+          if (l1 > 0 && l2 > 0) {
+            const cos = (v1.x * v2.x + v1.z * v2.z) / (l1 * l2);
+            connections.push({
+              other: w,
+              shared: myEnd,
+              myOther,
+              theirOther: wOther,
+              angle: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const setAngle = (conn: (typeof connections)[number], deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    // direction of the other wall, rotated by the requested angle
+    const base = Math.atan2(conn.theirOther.z - conn.shared.z, conn.theirOther.x - conn.shared.x);
+    const len = Math.hypot(conn.myOther.x - conn.shared.x, conn.myOther.z - conn.shared.z);
+    // rotate around the shared point toward the other wall's direction
+    const sign = conn.myOther.z <= conn.shared.z ? 1 : -1;
+    const ang = base + sign * rad;
+    update(wall.id, {
+      [conn.myOther === wall.b ? 'b' : 'a']: {
+        x: conn.shared.x + Math.cos(ang) * len,
+        z: conn.shared.z + Math.sin(ang) * len,
+      },
+    } as any);
+  };
+
+  if (connections.length === 0) return null;
+  return (
+    <>
+      {connections.map((conn, i) => (
+        <Field key={i} label={`Winkel zu Nachbarwand (°)`}>
+          <input
+            type="number"
+            min={0}
+            max={180}
+            step={1}
+            value={Number(conn.angle.toFixed(1))}
+            onChange={(e) => setAngle(conn, Number(e.target.value))}
+          />
+        </Field>
+      ))}
     </>
   );
 }
