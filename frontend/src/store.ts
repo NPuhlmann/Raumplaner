@@ -1,0 +1,149 @@
+import { create } from 'zustand';
+import type { Dimension, Door, Furniture, Plan, Tool, Vec2, Wall } from './types';
+
+/** Patch accepted by update(): partial fields of any entity type. */
+export type EntityPatch = Partial<Wall> & Partial<Door> & Partial<Dimension> & Partial<Furniture>;
+
+let counter = 0;
+export const uid = () => `id-${Date.now().toString(36)}-${(counter++).toString(36)}`;
+
+export const snap = (v: number, grid: number) => Math.round(v / grid) * grid;
+export const dist = (a: Vec2, b: Vec2) => Math.hypot(b.x - a.x, b.z - a.z);
+
+interface State extends Plan {
+  tool: Tool;
+  viewMode: 'top' | 'free';
+  setViewMode: (v: 'top' | 'free') => void;
+  customPoints: Vec2[];
+  addCustomPoint: (p: Vec2) => void;
+  commitCustom: () => void;
+  cancelCustom: () => void;
+  snapEnabled: boolean;
+  gridSize: number;
+  selectedId: string | null;
+  /** temporary in-progress wall while drawing */
+  pendingWall: { a: Vec2; b: Vec2 } | null;
+  /** wall id where a door is being placed */
+  pendingDoorWallId: string | null;
+  /** first clicked point of a dimension line */
+  pendingDim: Vec2 | null;
+  hoverPoint: Vec2 | null;
+
+  setTool: (t: Tool) => void;
+  setSnap: (v: boolean) => void;
+  setSelected: (id: string | null) => void;
+  setHoverPoint: (p: Vec2 | null) => void;
+  setPendingWall: (w: { a: Vec2; b: Vec2 } | null) => void;
+  setPendingDoorWall: (id: string | null) => void;
+  setPendingDim: (p: Vec2 | null) => void;
+
+  addWall: (a: Vec2, b: Vec2) => void;
+  addDoor: (kind: Door['kind'], wallId: string, t: number, width: number) => void;
+  addDimension: (from: Vec2, to: Vec2, offset: number, label: string) => void;
+  addFurniture: (f: Omit<Furniture, 'id'>) => string;
+  update: (id: string, patch: EntityPatch) => void;
+  remove: (id: string) => void;
+
+  loadPlan: (p: Plan) => void;
+  getPlan: () => Plan;
+  clearAll: () => void;
+}
+
+const FURNITURE_DEFAULTS: Record<Exclude<Furniture['kind'], 'custom'>, { w: number; d: number; h: number; label: string }> = {
+  stehlampe: { w: 0.4, d: 0.4, h: 1.6, label: 'Stehlampe' },
+  sofa: { w: 2.0, d: 0.9, h: 0.85, label: 'Sofa' },
+  tisch: { w: 1.6, d: 0.9, h: 0.75, label: 'Tisch' },
+  stuhl: { w: 0.45, d: 0.5, h: 0.9, label: 'Stuhl' },
+  sessel: { w: 0.8, d: 0.85, h: 0.9, label: 'Sessel' },
+  bett: { w: 1.6, d: 2.0, h: 0.55, label: 'Bett' },
+  schrank: { w: 1.2, d: 0.6, h: 2.1, label: 'Schrank' },
+};
+
+export const furnitureDefaults = (kind: Furniture['kind']) =>
+  kind === 'custom' ? { w: 1, d: 1, h: 1, label: 'Gegenstand' } : FURNITURE_DEFAULTS[kind];
+
+export const useStore = create<State>((set, get) => ({
+  walls: [],
+  doors: [],
+  dimensions: [],
+  furniture: [],
+  tool: 'wall',
+  viewMode: 'top',
+  customPoints: [],
+  setViewMode: (v) => set({ viewMode: v }),
+  addCustomPoint: (p) => set((s) => ({ customPoints: [...s.customPoints, p] })),
+  commitCustom: () => {
+    const pts = get().customPoints;
+    set({ customPoints: [] });
+    if (pts.length < 3) return;
+    const xs = pts.map((p) => p.x);
+    const zs = pts.map((p) => p.z);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    get().addFurniture({
+      kind: 'custom',
+      x: cx, z: cz, rot: 0,
+      w: Math.max(0.1, Math.max(...xs) - Math.min(...xs)),
+      d: Math.max(0.1, Math.max(...zs) - Math.min(...zs)),
+      h: 0.8,
+      label: 'Eigene Form',
+      outline: pts.map((p) => ({ x: p.x - cx, z: p.z - cz })),
+    });
+  },
+  cancelCustom: () => set({ customPoints: [] }),
+  snapEnabled: true,
+  gridSize: 0.1,
+  selectedId: null,
+  pendingWall: null,
+  pendingDoorWallId: null,
+  pendingDim: null,
+  hoverPoint: null,
+
+  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoorWallId: null, pendingDim: null, customPoints: [], selectedId: null }),
+  setSnap: (v) => set({ snapEnabled: v }),
+  setSelected: (id) => set({ selectedId: id }),
+  setHoverPoint: (p) => set({ hoverPoint: p }),
+  setPendingWall: (w) => set({ pendingWall: w }),
+  setPendingDoorWall: (id) => set({ pendingDoorWallId: id }),
+  setPendingDim: (p) => set({ pendingDim: p }),
+
+  addWall: (a, b) =>
+    set((s) => ({ walls: [...s.walls, { id: uid(), a, b }], pendingWall: null })),
+
+  addDoor: (kind, wallId, t, width) =>
+    set((s) => ({ doors: [...s.doors, { id: uid(), kind, wallId, t, width }], pendingDoorWallId: null })),
+
+  addDimension: (from, to, offset, label) =>
+    set((s) => ({ dimensions: [...s.dimensions, { id: uid(), from, to, offset, label }] })),
+
+  addFurniture: (f) => {
+    const id = uid();
+    set((s) => ({ furniture: [...s.furniture, { ...f, id }], selectedId: id, tool: 'select' }));
+    return id;
+  },
+
+  update: (id, patch) =>
+    set((s) => ({
+      walls: s.walls.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+      doors: s.doors.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+      dimensions: s.dimensions.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+      furniture: s.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+    })),
+
+  remove: (id) =>
+    set((s) => ({
+      walls: s.walls.filter((x) => x.id !== id),
+      doors: s.doors.filter((x) => x.id !== id),
+      dimensions: s.dimensions.filter((x) => x.id !== id),
+      furniture: s.furniture.filter((x) => x.id !== id),
+      selectedId: s.selectedId === id ? null : s.selectedId,
+      pendingDoorWallId: s.pendingDoorWallId === id ? null : s.pendingDoorWallId,
+    })),
+
+  loadPlan: (p) => set({ ...p, selectedId: null, pendingWall: null, pendingDoorWallId: null, pendingDim: null }),
+  getPlan: () => {
+    const { walls, doors, dimensions, furniture } = get();
+    return { walls, doors, dimensions, furniture };
+  },
+  clearAll: () => set({ walls: [], doors: [], dimensions: [], furniture: [], selectedId: null }),
+}));

@@ -1,0 +1,38 @@
+import { useEffect } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { useStore } from '../store';
+import { InteractionPlane, PendingCustomOutline, PendingDimension, SceneSetup } from './InteractionPlane';
+import { Walls, PendingWall } from './Walls';
+import { Doors, Dimensions, WallLabels } from './DoorsDimensions';
+import { FurnitureLayer } from './Furniture';
+
+function ViewSync() {
+  const viewMode = useStore((s) => s.viewMode);
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as any;
+  useEffect(() => {
+    if (viewMode === 'top') {
+      camera.position.set(0.01, 25, 0.01);
+      if (controls) { controls.target.set(0, 0, 0); controls.update(); }
+    }
+  }, [viewMode, camera, controls]);
+  return null;
+}
+
+export function Scene() {
+  return (
+    <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0.01, 25, 0.01] }} style={{ background: '#e8e4dc' }}>
+      <ViewSync />
+      <SceneSetup />
+      <InteractionPlane />
+      <Walls />
+      <PendingWall />
+      <Doors />
+      <Dimensions />
+      <PendingDimension />
+      <PendingCustomOutline />
+      <WallLabels />
+      <FurnitureLayer />
+    </Canvas>
+  );
+}

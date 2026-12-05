@@ -1,0 +1,190 @@
+:root {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: #222;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #ddd8ce;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: #2b2f36;
+  color: #fff;
+}
+
+.topbar h1 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.project-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.project-controls input {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #1e2126;
+  color: #fff;
+  width: 140px;
+}
+
+.status {
+  margin-left: auto;
+  font-size: 13px;
+  color: #aab;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.viewport {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+/* ---------- toolbar ---------- */
+.toolbar {
+  width: 260px;
+  padding: 12px;
+  background: #f0ede6;
+  border-left: 1px solid #c8c2b4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toolbar-row.options {
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 13px;
+}
+
+.tool-btn {
+  padding: 6px 10px;
+  border: 1px solid #b8b2a4;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.tool-btn:hover { background: #f5f0e4; }
+.tool-btn.active {
+  background: #2b6cb0;
+  border-color: #2b6cb0;
+  color: #fff;
+}
+.tool-btn.small { padding: 2px 8px; font-size: 12px; }
+.tool-btn.danger { color: #b03030; }
+.tool-btn.danger:hover { background: #f9e4e4; }
+
+.kind-btn {
+  padding: 6px 10px;
+  border: 1px solid #b8b2a4;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  width: calc(50% - 3px);
+}
+
+.kind-btn:hover { background: #f5f0e4; }
+
+.hint {
+  font-size: 12px;
+  color: #666;
+  line-height: 1.4;
+}
+
+/* ---------- inspector ---------- */
+.inspector {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 260px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #c8c2b4;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+}
+
+.inspector-title {
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #555;
+}
+
+.field input {
+  padding: 4px 8px;
+  border: 1px solid #b8b2a4;
+  border-radius: 4px;
+  font-size: 13px;
+  width: 100%;
+}
+
+.field input[readonly] { background: #f0ede6; }
+
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* ---------- 3D labels ---------- */
+.label {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #999;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+}
+
+.label-dim { color: #b03030; border-color: #e05a5a; }
+.label-door { color: #8a5a20; border-color: #c88a3c; }
+.label-furniture { color: #222; }
+.label-overlap { border-color: #e03030; border-width: 2px; color: #b03030; }
