@@ -56,7 +56,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
       ['Gummiband', 'Auf freiem Boden ziehen = blaues Auswahlrechteck. Alles, was das Rechteck berührt, wird ausgewählt (Wände, Türen, Maße, Möbel).'],
       ['Shift + Klick', 'Fügt einzelne Objekte/Wände zur Auswahl hinzu bzw. entfernt sie wieder.'],
       ['Gemeinsam verschieben', 'Eines der ausgewählten Objekte greifen und ziehen — alle bewegen sich mit, Abstände und Winkel bleiben erhalten.'],
-      ['Gemeinsam drehen', 'Blauer Drehgriff (Kugel mit Ring) im Mittelpunkt der Auswahl greifen und ziehen — die ganze Auswahl rotiert starr darum. Alternativ im Inspektor: „Alle drehen" (Winkelfeld).'],
+      ['Drehen', 'Blauer Drehgriff (Kugel mit gestrichelter Linie) greifen und ziehen — bei einzelnem Objekt rotiert es um seinen eigenen Mittelpunkt (wie in PowerPoint), bei Mehrfachauswahl um den Mittelpunkt aller ausgewählten Objekte. Alternativ im Inspektor: „⟲/⟳ 90°" oder das Winkelfeld.'],
       ['Alles löschen', 'Entf oder „Alle löschen" im Inspektor.'],
     ],
   },

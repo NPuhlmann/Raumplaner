@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rotateSelection } from '../../scene/drag';
 import { useStore } from '../../store';
 import { Field } from './Field';
+import { RotateQuick } from './RotateQuick';
 
 /** Panel for multi-selection: move together via drag, rotate/delete together here. */
 export function MultiInspector({ ids }: { ids: string[] }) {
@@ -32,10 +33,12 @@ export function MultiInspector({ ids }: { ids: string[] }) {
           <button className="tool-btn small" onClick={() => rotateAll(rotDelta)}>Alle drehen</button>
         </Field>
       </div>
+      <RotateQuick ids={ids} label="Auswahl drehen" />
       <div className="hint">
         Ziehen verschiebt alle ausgewählten Objekte gemeinsam (Abstände bleiben erhalten).
-        Drehen dreht die gesamte Auswahl starr um ihren Mittelpunkt — oder greife den
-        blauen Drehgriff im 3D-Ansicht. Markierung aufheben: Klick auf freien Boden oder ESC.
+        Drehen dreht die gesamte Auswahl starr um den Mittelpunkt der Auswahl — oder greife
+        den blauen Drehgriff in der 3D-Ansicht. Markierung aufheben: Klick auf freien Boden
+        oder ESC.
       </div>
     </div>
   );

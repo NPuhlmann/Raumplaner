@@ -23,7 +23,7 @@ cd backend && .venv/bin/python main.py    # http://127.0.0.1:8000
 
 | Werkzeug | Bedienung |
 |---|---|
-| **↖ Auswählen** | Linksklick wählt aus (Eigenschaften-Panel bleibt offen) & per Drag verschieben (10-cm-Raster-Snap). **Gummiband:** Drag auf freiem Boden wählt alles im Rechteck aus. **Shift+Klick** fügt zur Auswahl hinzu. Mehrfachauswahl gemeinsam verschiebbar; **Drehgriff:** blauer Griff am Rand der Auswahl dreht die ganze Auswahl starr um ihren Mittelpunkt; `Entf` löscht alles Ausgewählte |
+| **↖ Auswählen** | Linksklick wählt aus (Eigenschaften-Panel bleibt offen) & per Drag verschieben (10-cm-Raster-Snap). **Gummiband:** Drag auf freiem Boden wählt alles im Rechteck aus. **Shift+Klick** fügt zur Auswahl hinzu. Mehrfachauswahl gemeinsam verschiebbar; **Drehgriff:** blauer Griff dreht die Auswahl — einzeln um den eigenen Mittelpunkt (wie PowerPoint), bei Mehrfachauswahl um den Mittelpunkt aller ausgewählten Objekte; **⟲/⟳ 90°:** Quick-Rotation im Inspektor; `Entf` löscht alles Ausgewählte |
 | **▬ Wand** | **Drag** = Wand von Start bis Loslassen; alternativ 1. Klick = Start, 2. Klick = Ende; Länge wird automatisch beschriftet; `ESC` bricht ab. Ausgewählte Wand: Knick per Drag am Segment-Mittenkästchen einfügen (Doppelklick auf Knick-Punkt entfernt), Endpunkte/Länge ziehen, Länge im Inspektor |
 | **🚪 Tür** | Klick in Wandnähe (≤ 0,5 m) fügt eine Tür (0,90 m) an der Stelle ein, ausgerichtet an der Wand; abseits von Wänden zwei Klicks = freie Türbreite; Breite/Scharnier/Öffnungsrichtung im Inspektor |
 | **↔ Maß** | Zwei Klicks = Maßlinie mit Abstand (Bearbeitungs-Labels) |

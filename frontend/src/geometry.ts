@@ -153,6 +153,28 @@ export function selectionCentroid(
   return n === 0 ? null : { x: sx / n, z: sz / n };
 }
 
+/**
+ * Center a selection rotates around, Excalidraw-style: for a single item
+ * its own center; for several items the centroid of all selected objects
+ * (so a table + chairs rotate rigidly around the group's middle).
+ */
+export function rotationPivot(
+  ids: string[],
+  plan: { walls: Wall[]; doors: { id: string; x: number; z: number }[]; furniture: { id: string; x: number; z: number }[] }
+): Vec2 | null {
+  if (ids.length === 1) {
+    const id = ids[0];
+    const f = plan.furniture.find((x) => x.id === id);
+    if (f) return { x: f.x, z: f.z };
+    const d = plan.doors.find((x) => x.id === id);
+    if (d) return { x: d.x, z: d.z };
+    const w = plan.walls.find((x) => x.id === id);
+    if (w) return { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
+    return null;
+  }
+  return selectionCentroid(ids, plan);
+}
+
 /* ---------- doors: closest point on any wall segment ---------- */
 
 export interface WallHit {

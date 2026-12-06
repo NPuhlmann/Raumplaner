@@ -188,6 +188,15 @@ body {
   gap: 8px;
 }
 
+/* quick rotate buttons (single + multi selection inspector) */
+.rotate-quick {
+  display: flex;
+  gap: 6px;
+}
+.rotate-quick .tool-btn {
+  flex: 1;
+}
+
 /* ---------- help overlay ---------- */
 .help-btn {
   position: absolute;

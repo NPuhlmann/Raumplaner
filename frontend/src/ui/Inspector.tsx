@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { Field } from './inspector/Field';
 import { FurnitureFields } from './inspector/FurnitureFields';
 import { MultiInspector } from './inspector/MultiInspector';
+import { RotateQuick } from './inspector/RotateQuick';
 import { WallAngles, WallKinks, WallLength, WallRotation } from './inspector/WallFields';
 
 export function Inspector() {
@@ -35,6 +36,8 @@ export function Inspector() {
         {furn ? '🪑 Gegenstand' : dim ? '↔ Maß' : door ? '🚪 Tür' : '▬ Wand'}
         <button className="tool-btn small danger" onClick={() => remove(single!)}>Löschen</button>
       </div>
+
+      {(furn || wall || door) && <RotateQuick ids={selectedIds} />}
 
       {furn && (
         <FurnitureFields f={furn} />

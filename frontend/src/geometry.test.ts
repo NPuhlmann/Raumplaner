@@ -10,6 +10,7 @@ import {
   rotateAround,
   rotateWallAround,
   selectionCentroid,
+  rotationPivot,
   closestOnWalls,
   normalizeRect,
   pointInRect,
@@ -252,6 +253,36 @@ describe('selectionCentroid', () => {
 
   it('leere Auswahl -> null', () => {
     expect(selectionCentroid([], { walls: [], doors: [], furniture: [] })).toBeNull();
+  });
+});
+
+describe('rotationPivot', () => {
+  const plan = {
+    walls: [{ id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 2 } }],
+    doors: [{ id: 'd', x: 1, z: 1 }],
+    furniture: [mkFurniture('f', 3, 3, 1, 1)],
+  };
+
+  it('einzeln: eigener Mittelpunkt (Möbel)', () => {
+    expectVec(rotationPivot(['f'], plan)!, 3, 3);
+  });
+
+  it('einzeln: eigener Mittelpunkt (Wand = Mitte der Strecke)', () => {
+    expectVec(rotationPivot(['w'], plan)!, 2, 1);
+  });
+
+  it('einzeln: Tür-Mittelpunkt', () => {
+    expectVec(rotationPivot(['d'], plan)!, 1, 1);
+  });
+
+  it('mehrfach: Centroid der Auswahl (wie selectionCentroid)', () => {
+    const p = rotationPivot(['f', 'w'], plan)!;
+    const c = selectionCentroid(['f', 'w'], plan)!;
+    expectVec(p, c.x, c.z);
+  });
+
+  it('leere Auswahl -> null', () => {
+    expect(rotationPivot([], plan)).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import { useStore, snap, snapEndpoint, dist } from '../store';
 import { getOrbitControls } from './orbitControls';
-import { idsInRect, normalizeRect, selectionCentroid, rotateAround, rotateWallAround } from '../geometry';
+import { idsInRect, normalizeRect, rotateAround, rotateWallAround, rotationPivot } from '../geometry';
 import type { Vec2, Wall } from '../types';
 
 /** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
@@ -76,7 +76,7 @@ function snapPt(p: Vec2): Vec2 {
  */
 export function rotateSelection(ids: string[], rad: number) {
   const s = useStore.getState();
-  const pivot = selectionCentroid(ids, s);
+  const pivot = rotationPivot(ids, s);
   if (!pivot) return;
   for (const id of ids) {
     const f = s.furniture.find((x) => x.id === id);
@@ -124,10 +124,11 @@ export function startGroupDrag(anchorId: string, px: number, pz: number, shift: 
  * Start a rotation drag on the pivot handle: the selection follows the
  * pointer's angle around the pivot (Excalidraw-style turn handle).
  */
-export function startRotateDrag(pivot: Vec2, px: number, pz: number) {
+export function startRotateDrag(ids: string[], px: number, pz: number) {
   const s = useStore.getState();
-  const ids = s.selectedIds;
-  if (ids.length < 2) return;
+  if (ids.length < 1) return;
+  const pivot = rotationPivot(ids, s);
+  if (!pivot) return;
   const items: RotateItem[] = [];
   for (const id of ids) {
     const f = s.furniture.find((x) => x.id === id);

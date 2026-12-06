@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap } from '../store';
-import { selectionCentroid, wallPoints } from '../geometry';
+import { obbCorners, rotationPivot, wallPoints } from '../geometry';
 import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag, startRotateDrag } from './drag';
 import type { Vec2, Wall } from '../types';
 
@@ -40,9 +40,10 @@ export function Walls() {
 }
 
 /**
- * Pivot handle for a multi-selection: a small sphere at the centroid of all
- * selected objects. Dragging it rotates the whole selection rigidly around
- * the pivot (Excalidraw-style turn handle). Only shown for 2+ selections.
+ * Rotation handle, Excalidraw-style: a small sphere above the rotation pivot,
+ * connected by a dashed leader line to the floor. The pivot is the object's
+ * own center for a single selection, the centroid of all selected objects for
+ * multiple ones. Dragging the sphere rotates the whole selection rigidly.
  */
 export function RotateHandle() {
   const selectedIds = useStore((s) => s.selectedIds);
@@ -50,8 +51,8 @@ export function RotateHandle() {
   const walls = useStore((s) => s.walls);
   const doors = useStore((s) => s.doors);
   const furniture = useStore((s) => s.furniture);
-  if (tool !== 'select' || selectedIds.length < 2) return null;
-  const pivot = selectionCentroid(selectedIds, { walls, doors, furniture });
+  if (tool !== 'select' || selectedIds.length < 1) return null;
+  const pivot = rotationPivot(selectedIds, { walls, doors, furniture });
   if (!pivot) return null;
 
   // knob sits on the bounding circle of the selection (pivot -> farthest
@@ -63,7 +64,7 @@ export function RotateHandle() {
   };
   for (const id of selectedIds) {
     const f = furniture.find((x) => x.id === id);
-    if (f) { reach(f.x, f.z); continue; }
+    if (f) { for (const c of obbCorners(f)) reach(c.x, c.z); continue; }
     const d = doors.find((x) => x.id === id);
     if (d) { reach(d.x, d.z); continue; }
     const w = walls.find((x) => x.id === id);
@@ -73,7 +74,7 @@ export function RotateHandle() {
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    startRotateDrag(pivot, e.point.x, e.point.z);
+    startRotateDrag(selectedIds, e.point.x, e.point.z);
   };
 
   const KNOB_H = 1.4;
