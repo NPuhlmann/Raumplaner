@@ -1,4 +1,5 @@
 import type { Furniture, Plan, Vec2, Wall } from './types';
+import { localToWorld, worldToLocal } from './orientation';
 
 /** Corners of a rotated rectangle (OBB), in world XZ coordinates. */
 export function obbCorners(f: Pick<Furniture, 'x' | 'z' | 'w' | 'd' | 'rot'>): Vec2[] {
@@ -305,9 +306,8 @@ export interface ResizeOpts {
  * Resize a furniture piece by dragging one of its corners: the opposite
  * corner acts as the fixed anchor, width/depth are measured along the
  * furniture's LOCAL axes (correct for any rot), and the center moves so the
- * anchor stays in place. Corner order matches obbCorners; world positions
- * follow the renderer's three.js rotation.y convention:
- * world = center + (lx·cos + lz·sin, -lx·sin + lz·cos).
+ * anchor stays in place. Corner order matches obbCorners; the local<->world
+ * math lives in orientation.ts (die Naht der Vorzeichen-Konvention, Issue #13).
  */
 export function resizeFromCorner(
   f: Pick<Furniture, 'x' | 'z' | 'w' | 'd' | 'rot'>,
@@ -316,16 +316,11 @@ export function resizeFromCorner(
   opts: ResizeOpts
 ): Pick<Furniture, 'x' | 'z' | 'w' | 'd'> {
   const [sx, sz] = CORNER_SIGNS[corner] ?? CORNER_SIGNS[0];
-  const c = Math.cos(f.rot);
-  const s = Math.sin(f.rot);
   // anchor world position (opposite corner) and pointer in furniture-local coords
   const alx0 = -sx * (f.w / 2);
   const alz0 = -sz * (f.d / 2);
-  const anchorWorld: Vec2 = { x: f.x + alx0 * c + alz0 * s, z: f.z - alx0 * s + alz0 * c };
-  const dx = pointer.x - f.x;
-  const dz = pointer.z - f.z;
-  const pLocalX = dx * c - dz * s;
-  const pLocalZ = dx * s + dz * c;
+  const anchorWorld = localToWorld(alx0, alz0, f.rot, { x: f.x, z: f.z });
+  const { lx: pLocalX, lz: pLocalZ } = worldToLocal(pointer.x, pointer.z, f.rot, { x: f.x, z: f.z });
   const aLocalX = alx0;
   const aLocalZ = alz0;
 
@@ -348,7 +343,6 @@ export function resizeFromCorner(
   // new center: anchor world minus the anchor's NEW local offset, rotated to world
   const alx = -sx * (w / 2);
   const alz = -sz * (d / 2);
-  const x = anchorWorld.x - (alx * c + alz * s);
-  const z = anchorWorld.z - (-alx * s + alz * c);
-  return { x, z, w, d };
+  const anchorAgain = localToWorld(alx, alz, f.rot, { x: 0, z: 0 });
+  return { x: anchorWorld.x - anchorAgain.x, z: anchorWorld.z - anchorAgain.z, w, d };
 }

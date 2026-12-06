@@ -1,8 +1,9 @@
 import { Html, Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
-import { useStore, snap } from '../store';
+import { useStore } from '../store';
 import { wallPoints } from '../geometry';
+import { segmentMeshRotY, planRotToMeshY } from '../orientation';
 import { DRAG_DELTA_PX, startGroupDrag } from './drag';
 import type { Door, Dimension, Wall } from '../types';
 
@@ -79,7 +80,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   };
 
   return (
-    <group position={[d.x, 0, d.z]} rotation={[0, -d.rot, 0]}>
+    <group position={[d.x, 0, d.z]} rotation={[0, planRotToMeshY(d.rot), 0]}>
       {/* door frame segment (thin, full height, marks the opening) */}
       <mesh
         position={[0, DOOR_HEIGHT / 2, 0]}
@@ -97,7 +98,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
           DOOR_HEIGHT / 2,
           openZ * (w / 2),
         ]}
-        rotation={[0, -leafAngle, 0]}
+        rotation={[0, planRotToMeshY(leafAngle), 0]}
         onClick={onClick}
         onPointerDown={onDown}
       >
@@ -128,12 +129,11 @@ export function PendingDoor() {
   const bx = snapEnabled ? snap(b.x, gridSize) : b.x;
   const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
   const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
-  const angle = Math.atan2(bz - pending.a.z, bx - pending.a.x);
   if (len < 0.01) return null;
   return (
     <mesh
       position={[(pending.a.x + bx) / 2, DOOR_HEIGHT / 2, (pending.a.z + bz) / 2]}
-      rotation={[0, -angle, 0]}
+      rotation={[0, segmentMeshRotY(pending.a, { x: bx, z: bz }), 0]}
     >
       <boxGeometry args={[len, DOOR_HEIGHT, 0.06]} />
       <meshStandardMaterial color="#c88a3c" transparent opacity={0.5} />

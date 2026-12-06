@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, snap } from '../store';
+import { useStore } from '../store';
 import { obbCorners, rotationPivot, wallPoints } from '../geometry';
+import { segmentMeshRotY } from '../orientation';
 import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag, startRotateDrag } from './drag';
 import type { Vec2, Wall } from '../types';
 
@@ -170,12 +171,11 @@ function WallMesh({ wall, selected, interactive, onSelect }: {
         const q = pts[i + 1];
         const len = Math.hypot(q.x - p.x, q.z - p.z);
         if (len <= 0.01) return null;
-        const angle = Math.atan2(q.z - p.z, q.x - p.x);
         return (
           <mesh
             key={i}
             position={[(p.x + q.x) / 2, WALL_HEIGHT / 2, (p.z + q.z) / 2]}
-            rotation={[0, -angle, 0]}
+            rotation={[0, segmentMeshRotY(p, q), 0]}
             onClick={onSegClick}
             onPointerDown={onSegDown}
             castShadow
@@ -295,12 +295,11 @@ export function PendingWall() {
   const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
   const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
   if (len < 0.01) return null;
-  const angle = Math.atan2(bz - pending.a.z, bx - pending.a.x);
 
   return (
     <mesh
       position={[(pending.a.x + bx) / 2, WALL_HEIGHT / 2, (pending.a.z + bz) / 2]}
-      rotation={[0, -angle, 0]}
+      rotation={[0, segmentMeshRotY(pending.a, { x: bx, z: bz }), 0]}
     >
       <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
       <meshStandardMaterial color="#4f9cf9" transparent opacity={0.4} />

@@ -3,6 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore } from '../store';
 import { CORNER_SIGNS, overlappingIds } from '../geometry';
+import { localToWorld, planRotToMeshY } from '../orientation';
 import { DRAG_DELTA_PX, startGroupDrag, startResizeDrag } from './drag';
 import type { Furniture } from '../types';
 
@@ -56,7 +57,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
   };
 
   return (
-    <group position={[f.x, 0, f.z]} rotation={[0, f.rot, 0]}>
+    <group position={[f.x, 0, f.z]} rotation={[0, planRotToMeshY(f.rot), 0]}>
       {/* body */}
       <mesh
         position={[0, f.h / 2, 0]}
@@ -115,10 +116,15 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
 function CornerHandles({ f }: { f: Furniture }) {
   return (
     <>
-      {CORNER_SIGNS.map(([sx, sz], i) => (
+      {CORNER_SIGNS.map(([sx, sz], i) => {
+        // Korpus-Ecken in PLAN-Koordinaten (localToWorld, orientation.ts): die
+        // Griffe müssen auf den VISUELL gedrehten Ecken sitzen, nicht auf den
+        // plan-mathematischen (Vorzeichen-Konvention, Issue #13).
+        const corner = localToWorld((sx * f.w) / 2, (sz * f.d) / 2, f.rot, { x: 0, z: 0 });
+        return (
         <mesh
           key={i}
-          position={[(sx * f.w) / 2, f.h + 0.12, (sz * f.d) / 2]}
+          position={[corner.x, f.h + 0.12, corner.z]}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
@@ -130,7 +136,8 @@ function CornerHandles({ f }: { f: Furniture }) {
           <sphereGeometry args={[0.09, 16, 16]} />
           <meshStandardMaterial color="#4f9cf9" />
         </mesh>
-      ))}
+        );
+      })}
     </>
   );
 }

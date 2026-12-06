@@ -425,16 +425,18 @@ describe('resizeFromCorner', () => {
     expectVec({ x: r.x, z: r.z }, 3, 3.75);
   });
   it('rotierte Möbel: Skalierung erfolgt in lokalen Achsen, Anker bleibt world-fix', () => {
-    // Ecken wie im Renderer (three.js rotation.y): world = center + (lx·c + lz·s, -lx·s + lz·c).
-    // rot 90°: lokale X-Achse zeigt in world -z. furniture center (0,0), w=2, d=1.
-    // corner 2 (lokal (1,0.5)) liegt world bei (0.5,-1), Anker corner 0 world bei (-0.5,1).
+    // Ecken wie im Renderer (Naht in orientation.ts): world = center + (lx·c - lz·s, lx·s + lz·c).
+    // rot 90°: lokale +X-Achse zeigt in world +Z. furniture center (0,0), w=2, d=1.
+    // corner 2 (lokal (1,0.5)) liegt world bei (-0.5,1), Anker corner 0 world bei (0.5,-1).
     const f = mkFurniture('f', 0, 0, 2, 1, Math.PI / 2);
-    // Zeiger auf (0.5,-3.6): bewegt sich entlang world -z = lokale +X
-    const r = resizeFromCorner(f, 2, { x: 0.5, z: -3.6 }, { proportional: false, grid: null, min: 0.05 });
+    // Zeiger auf (-0.5,3.6): bewegt sich entlang world +z = lokale +X
+    const r = resizeFromCorner(f, 2, { x: -0.5, z: 3.6 }, { proportional: false, grid: null, min: 0.05 });
     expect(r.w).toBeCloseTo(4.6, PREC); // Zeiger bewegt sich entlang lokaler X
     expect(r.d).toBeCloseTo(1, PREC); // lokale Tiefe unverändert
-    // Anker world (-0.5,1) bleibt fix, gezogene Ecke landet exakt auf dem Zeiger
-    expectVec({ x: r.x, z: r.z }, 0, -1.3);
+    // Anker world (0.5,-1) bleibt fix; gezogene Ecke landet exakt auf dem Zeiger:
+    // Mitte = Anker + (w/2 in lokaler +X-Richtung=(0,1), d/2 in lokaler +Z=(−1,0))
+    // = (0.5,-1) + (0,2.3) + (-0.5,0) = (0,1.3)
+    expectVec({ x: r.x, z: r.z }, 0, 1.3);
   });
 
   it('Minimum 5 cm: nah am Anker gezogen schrumpft nicht unter min', () => {
