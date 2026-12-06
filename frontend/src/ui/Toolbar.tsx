@@ -6,7 +6,7 @@ const TOOLS: { id: Tool; label: string; hint: string }[] = [
   { id: 'wall', label: '▬ Wand', hint: 'Drag = Wand von Start bis Loslassen (Länge wird beschriftet). Alternativ zwei Klicks (Start, Ende). ESC bricht ab.' },
   { id: 'door', label: '🚪 Tür', hint: 'Klick in Wandnähe (≤ 0,5 m) fügt eine Tür an dieser Stelle ein (0,90 m, entlang der Wand). Sonst zwei Klicks = freie Türbreite. Im Auswähl-Modus verschiebbar; Öffnungsrichtung, Scharnier und Breite im Inspektor.' },
   { id: 'dimension', label: '↔ Maß', hint: 'Zwei Klicks für eine Maßlinie (Abstand). Label im Inspektoren-Feld änderbar.' },
-  { id: 'furniture', label: '🪑 Möbel', hint: 'Klick platziert das gewählte Möbel an der Position.' },
+  { id: 'furniture', label: '🪑 Möbel', hint: 'Cursor ans Ziel bewegen, dann Möbel-Knopf klicken — es wird genau dort platziert (auch auf/ueber vorhandenen Moebeln).' },
   { id: 'custom', label: '✏ Eigene Form', hint: 'Umriss zeichnen (Klicks) mit Rechtsklick/ESC abschließen, dann Größe im Inspektoren.' },
 ];
 
@@ -57,9 +57,13 @@ export function Toolbar() {
                   setTool('custom');
                   return;
                 }
+                const s = useStore.getState();
                 const d = furnitureDefaults(k.id);
-                useStore.getState().addFurniture({
-                  kind: k.id, x: useStore.getState().hoverPoint?.x ?? 0, z: useStore.getState().hoverPoint?.z ?? 0,
+                // place at the cursor; if the pointer is not over the plan
+                // yet (no hover position), fall back to the viewport center
+                const p = s.hoverPoint ?? { x: 0, z: 0 };
+                s.addFurniture({
+                  kind: k.id, x: p.x, z: p.z,
                   rot: 0, w: d.w, d: d.d, h: d.h, label: d.label,
                 });
               }}

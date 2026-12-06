@@ -24,6 +24,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
   const setSelected = useStore((s) => s.setSelected);
   const toggleSelected = useStore((s) => s.toggleSelected);
   const showLabels = useStore((s) => s.showLabels);
+  const setHoverPoint = useStore((s) => s.setHoverPoint);
   const selected = selectedIds.includes(f.id);
 
   const edgeColor = overlapping ? '#e03030' : '#000000';
@@ -34,6 +35,15 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
     // shift+click only toggles the selection (handled in onClick); otherwise
     // start a group drag of the whole current selection
     if (!e.shiftKey) startGroupDrag(f.id, e.point.x, e.point.z, e.shiftKey);
+  };
+
+  // while the furniture tool is active, clicking on top of an existing item
+  // still places the new piece right there (the body meshes only swallow
+  // events in select mode)
+  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
+    if (tool !== 'furniture') return;
+    e.stopPropagation();
+    setHoverPoint({ x: e.point.x, z: e.point.z });
   };
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -51,6 +61,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
       <mesh
         position={[0, f.h / 2, 0]}
         onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onClick={onClick}
         castShadow
         receiveShadow
