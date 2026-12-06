@@ -2,8 +2,8 @@ import { Edges, Html } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore } from '../store';
-import { overlappingIds } from '../geometry';
-import { DRAG_DELTA_PX, startGroupDrag } from './drag';
+import { CORNER_SIGNS, overlappingIds } from '../geometry';
+import { DRAG_DELTA_PX, startGroupDrag, startResizeDrag } from './drag';
 import type { Furniture } from '../types';
 
 export function FurnitureLayer() {
@@ -99,7 +99,39 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
           <meshBasicMaterial color="#4f9cf9" transparent opacity={0.35} />
         </mesh>
       )}
+
+      {/* corner resize handles: single selection only, above the body so the
+          top-down raycast reaches them before the body's top face */}
+      {selected && tool === 'select' && selectedIds.length === 1 && <CornerHandles f={f} />}
     </group>
+  );
+}
+
+/**
+ * Excalidraw-style corner handles for a single selected furniture piece:
+ * dragging one scales width/depth live (opposite corner fixed, local axes,
+ * shift = proportional — see startResizeDrag).
+ */
+function CornerHandles({ f }: { f: Furniture }) {
+  return (
+    <>
+      {CORNER_SIGNS.map(([sx, sz], i) => (
+        <mesh
+          key={i}
+          position={[(sx * f.w) / 2, f.h + 0.12, (sz * f.d) / 2]}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            startResizeDrag(f.id, i, e.point.x, e.point.z, e.shiftKey);
+          }}
+          onClick={(e) => e.stopPropagation()}
+          userData={{ hint: 'Ecke ziehen: Breite/Tiefe skalieren (Shift: proportional)' }}
+        >
+          <sphereGeometry args={[0.09, 16, 16]} />
+          <meshStandardMaterial color="#4f9cf9" />
+        </mesh>
+      ))}
+    </>
   );
 }
 

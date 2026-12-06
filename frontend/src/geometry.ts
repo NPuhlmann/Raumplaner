@@ -283,3 +283,72 @@ export function idsInRect(plan: Plan, r: Rect): string[] {
   }
   return ids;
 }
+/* ---------- corner-handle resizing (Excalidraw-style) ---------- */
+
+/**
+ * Local sign pair (sx, sz) of a corner handle, in obbCorners order:
+ * (-,-) (+,-) (+,+) (-,+). Single source of truth for the corner indexing
+ * used by resizeFromCorner and by the handle rendering.
+ */
+export const CORNER_SIGNS: readonly [number, number][] = Object.freeze([[-1, -1], [1, -1], [1, 1], [-1, 1]]);
+
+export interface ResizeOpts {
+  /** proportional scaling (shift held): the aspect ratio w/d is kept */
+  proportional: boolean;
+  /** snap resulting dimensions to this grid in meters; null = no snapping */
+  grid: number | null;
+  /** minimum width/depth in meters */
+  min: number;
+}
+
+/**
+ * Resize a furniture piece by dragging one of its corners: the opposite
+ * corner acts as the fixed anchor, width/depth are measured along the
+ * furniture's LOCAL axes (correct for any rot), and the center moves so the
+ * anchor stays in place. Corner order matches obbCorners; world positions
+ * follow the renderer's three.js rotation.y convention:
+ * world = center + (lx·cos + lz·sin, -lx·sin + lz·cos).
+ */
+export function resizeFromCorner(
+  f: Pick<Furniture, 'x' | 'z' | 'w' | 'd' | 'rot'>,
+  corner: number,
+  pointer: Vec2,
+  opts: ResizeOpts
+): Pick<Furniture, 'x' | 'z' | 'w' | 'd'> {
+  const [sx, sz] = CORNER_SIGNS[corner] ?? CORNER_SIGNS[0];
+  const c = Math.cos(f.rot);
+  const s = Math.sin(f.rot);
+  // anchor world position (opposite corner) and pointer in furniture-local coords
+  const alx0 = -sx * (f.w / 2);
+  const alz0 = -sz * (f.d / 2);
+  const anchorWorld: Vec2 = { x: f.x + alx0 * c + alz0 * s, z: f.z - alx0 * s + alz0 * c };
+  const dx = pointer.x - f.x;
+  const dz = pointer.z - f.z;
+  const pLocalX = dx * c - dz * s;
+  const pLocalZ = dx * s + dz * c;
+  const aLocalX = alx0;
+  const aLocalZ = alz0;
+
+  const rawW = Math.max(opts.min, Math.abs(pLocalX - aLocalX));
+  const rawD = Math.max(opts.min, Math.abs(pLocalZ - aLocalZ));
+  let w = rawW;
+  let d = rawD;
+  if (opts.proportional) {
+    // dominant axis leads; with snapping the SCALE FACTOR snaps (via the
+    // dominant base dimension) so the ratio stays exact
+    const k = Math.max(rawW / f.w, rawD / f.d);
+    const base = rawW / f.w >= rawD / f.d ? f.w : f.d;
+    const kSnapped = opts.grid !== null ? Math.max(opts.min / base, (Math.round((k * base) / opts.grid) * opts.grid) / base) : k;
+    w = Math.max(opts.min, f.w * kSnapped);
+    d = Math.max(opts.min, f.d * kSnapped);
+  } else if (opts.grid !== null) {
+    w = Math.max(opts.min, Math.round(w / opts.grid) * opts.grid);
+    d = Math.max(opts.min, Math.round(d / opts.grid) * opts.grid);
+  }
+  // new center: anchor world minus the anchor's NEW local offset, rotated to world
+  const alx = -sx * (w / 2);
+  const alz = -sz * (d / 2);
+  const x = anchorWorld.x - (alx * c + alz * s);
+  const z = anchorWorld.z - (-alx * s + alz * c);
+  return { x, z, w, d };
+}

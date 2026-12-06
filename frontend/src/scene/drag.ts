@@ -1,6 +1,6 @@
 import { useStore, snap, snapEndpoint, dist } from '../store';
 import { getOrbitControls } from './orbitControls';
-import { idsInRect, normalizeRect, rotateAround, rotateWallAround, rotationPivot } from '../geometry';
+import { idsInRect, normalizeRect, resizeFromCorner, rotateAround, rotateWallAround, rotationPivot } from '../geometry';
 import type { Vec2, Wall } from '../types';
 
 /** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
@@ -16,6 +16,7 @@ export const DRAG_DELTA_PX = 6;
  *  - point:    drag a wall endpoint ('a'/'b') or an interior kink point (index)
  *  - wallDraw: press-drag-release creates a wall (wall tool)
  *  - rubber:   rubber-band selection rectangle (select tool)
+ *  - resize:   drag a furniture corner handle to scale width/depth (single furniture)
  */
 
 type DragItem =
@@ -27,7 +28,8 @@ type Drag =
   | { kind: 'point'; wallId: string; which: 'a' | 'b' | number }
   | { kind: 'wallDraw'; a: Vec2; down: Vec2; fromPending: boolean }
   | { kind: 'rubber'; x0: number; z0: number; x1: number; z1: number; shift: boolean }
-  | { kind: 'rotate'; pivot: Vec2; a0: number | null; items: RotateItem[]; angle: number };
+  | { kind: 'rotate'; pivot: Vec2; a0: number | null; items: RotateItem[]; angle: number }
+  | { kind: 'resize'; id: string; corner: number };
 
 /** Snapshot of a selected entity for rigid group rotation. */
 type RotateItem =
@@ -36,6 +38,9 @@ type RotateItem =
 
 let drag: Drag | null = null;
 let last: Vec2 = { x: 0, z: 0 };
+/** live shift state while a drag runs (shift pressed/released mid-drag) */
+let shiftHeld = false;
+let shiftListenersActive = false;
 /** set when a rubber-band drag just ended, so the following plane click doesn't clear the new selection */
 let clickSuppressed = false;
 
@@ -49,15 +54,33 @@ export function consumeClickSuppressed(): boolean {
   return v;
 }
 
-function begin() {
+function onShiftKey(e: KeyboardEvent, down: boolean) {
+  if (e.key === 'Shift') shiftHeld = down;
+}
+const shiftKeyDown = (e: KeyboardEvent) => onShiftKey(e, true);
+const shiftKeyUp = (e: KeyboardEvent) => onShiftKey(e, false);
+
+/** `shift` seeds the live shift state (shift may already be held at drag start). */
+function begin(shift = false) {
   const controls = getOrbitControls();
   if (controls) controls.enabled = false;
+  if (!shiftListenersActive) {
+    window.addEventListener('keydown', shiftKeyDown);
+    window.addEventListener('keyup', shiftKeyUp);
+    shiftListenersActive = true;
+  }
+  shiftHeld = shift;
   useStore.getState().setDragActive(true);
 }
 
 function finish() {
   drag = null;
   useStore.getState().setDragActive(false);
+  if (shiftListenersActive) {
+    window.removeEventListener('keydown', shiftKeyDown);
+    window.removeEventListener('keyup', shiftKeyUp);
+    shiftListenersActive = false;
+  }
   const controls = getOrbitControls();
   if (controls) controls.enabled = true;
 }
@@ -144,6 +167,24 @@ export function startRotateDrag(ids: string[], px: number, pz: number) {
   drag = { kind: 'rotate', pivot, a0: null, items, angle: 0 };
   last = { x: px, z: pz };
   begin();
+}
+
+/* ---------- corner-handle resize drag (single furniture) ---------- */
+
+/** Minimum width/depth when resizing via corner handles, meters (5 cm). */
+export const MIN_FURNITURE_SIZE = 0.05;
+
+/**
+ * Start a resize drag on a furniture corner handle: width/depth scale live
+ * along the furniture's local axes, the opposite corner stays fixed. Shift
+ * (pressed or released mid-drag) scales proportionally.
+ */
+export function startResizeDrag(id: string, corner: number, px: number, pz: number, shift: boolean) {
+  const s = useStore.getState();
+  if (!s.furniture.some((f) => f.id === id)) return;
+  drag = { kind: 'resize', id, corner };
+  last = { x: px, z: pz };
+  begin(shift);
 }
 
 /* ---------- wall point drag (endpoint or kink) ---------- */
@@ -233,6 +274,19 @@ export function moveDrag(wx: number, wz: number) {
     return;
   }
 
+  if (d.kind === 'resize') {
+    const f = s.furniture.find((x) => x.id === d.id);
+    if (!f) return;
+    const r = resizeFromCorner(
+      f,
+      d.corner,
+      { x: wx, z: wz },
+      { proportional: shiftHeld, grid: s.snapEnabled ? s.gridSize : null, min: MIN_FURNITURE_SIZE }
+    );
+    s.updateFurniture(d.id, r);
+    return;
+  }
+
   if (d.kind === 'rotate') {
     // pointer angle relative to the pivot; moves landing on the pivot itself
     // (dist ~ 0) are ignored — atan2 there is meaningless
@@ -301,8 +355,8 @@ export function endDrag() {
     }
   }
 
-  if (d.kind === 'rotate') {
-    // the pointerup/click after a rotation drag must not clear the selection
+  if (d.kind === 'rotate' || d.kind === 'resize') {
+    // the pointerup/click after a drag must not clear the selection
     clickSuppressed = true;
   }
 

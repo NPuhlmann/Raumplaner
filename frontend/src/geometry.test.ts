@@ -16,6 +16,7 @@ import {
   pointInRect,
   segmentIntersectsRect,
   idsInRect,
+  resizeFromCorner,
 } from './geometry';
 import type { Furniture, Plan, Vec2, Wall } from './types';
 
@@ -410,5 +411,62 @@ describe('idsInRect', () => {
     };
     const ids = idsInRect(plan, { minX: 0, minZ: 0, maxX: 2, maxZ: 2 });
     expect(new Set(ids)).toEqual(new Set(['f-in', 'f-corner', 'w-in', 'd-in', 'dim-in']));
+  });
+});
+
+describe('resizeFromCorner', () => {
+  it('Eck-Handle ohne Rotation: gegenüberliegendes Eck bleibt fix, w/d folgen dem Zeiger', () => {
+    // furniture center (2,3), w=2, d=1 -> corner 2 at (3,3.5), anchor corner 0 at (1,2.5)
+    const f = mkFurniture('f', 2, 3, 2, 1, 0);
+    const r = resizeFromCorner(f, 2, { x: 5, z: 5 }, { proportional: false, grid: null, min: 0.05 });
+    expect(r.w).toBeCloseTo(4, PREC);
+    expect(r.d).toBeCloseTo(2.5, PREC);
+    // anchor (1,2.5) stays put: new center = anchor + (w/2, d/2)
+    expectVec({ x: r.x, z: r.z }, 3, 3.75);
+  });
+  it('rotierte Möbel: Skalierung erfolgt in lokalen Achsen, Anker bleibt world-fix', () => {
+    // Ecken wie im Renderer (three.js rotation.y): world = center + (lx·c + lz·s, -lx·s + lz·c).
+    // rot 90°: lokale X-Achse zeigt in world -z. furniture center (0,0), w=2, d=1.
+    // corner 2 (lokal (1,0.5)) liegt world bei (0.5,-1), Anker corner 0 world bei (-0.5,1).
+    const f = mkFurniture('f', 0, 0, 2, 1, Math.PI / 2);
+    // Zeiger auf (0.5,-3.6): bewegt sich entlang world -z = lokale +X
+    const r = resizeFromCorner(f, 2, { x: 0.5, z: -3.6 }, { proportional: false, grid: null, min: 0.05 });
+    expect(r.w).toBeCloseTo(4.6, PREC); // Zeiger bewegt sich entlang lokaler X
+    expect(r.d).toBeCloseTo(1, PREC); // lokale Tiefe unverändert
+    // Anker world (-0.5,1) bleibt fix, gezogene Ecke landet exakt auf dem Zeiger
+    expectVec({ x: r.x, z: r.z }, 0, -1.3);
+  });
+
+  it('Minimum 5 cm: nah am Anker gezogen schrumpft nicht unter min', () => {
+    const f = mkFurniture('f', 0, 0, 2, 2, 0);
+    const r = resizeFromCorner(f, 2, { x: -0.9, z: -0.9 }, { proportional: false, grid: null, min: 0.05 });
+    expect(r.w).toBeGreaterThanOrEqual(0.05);
+    expect(r.d).toBeGreaterThanOrEqual(0.05);
+  });
+
+  it('Grid-Snap: Abmessungen werden auf das Raster gerundet', () => {
+    const f = mkFurniture('f', 0, 0, 2, 1, 0);
+    // Zeiger bei (3.237, 2.87) relativ zu Anker (-1,-0.5): raw w=4.237 -> 4.2, d=3.37 -> 3.4
+    const r = resizeFromCorner(f, 2, { x: 3.237, z: 2.87 }, { proportional: false, grid: 0.1, min: 0.05 });
+    expect(r.w).toBeCloseTo(4.2, 6);
+    expect(r.d).toBeCloseTo(3.4, 6);
+  });
+
+  it('Shift proportional: Seitenverhältnis bleibt erhalten (dominante Achse führt)', () => {
+    const f = mkFurniture('f', 0, 0, 2, 1, 0);
+    // raw: w=4 (k=2), d=1.5 (k=1.5) -> proportional folgt der dominanten Achse: k=2
+    const r = resizeFromCorner(f, 2, { x: 3, z: 1.5 }, { proportional: true, grid: null, min: 0.05 });
+    expect(r.w).toBeCloseTo(4, PREC);
+    expect(r.d).toBeCloseTo(2, PREC);
+  });
+
+  it('Shift + Grid-Snap kombiniert: Proportionalität bleibt exakt, dominante Achse rastet ein', () => {
+    const f = mkFurniture('f', 0, 0, 2, 1, 0);
+    // raw w=4.3, d=2.15 (k=2.15 auf beiden Achsen): w rastet auf 4.3,
+    // proportional bleibt d exakt k*d0 = 2.15 (nicht einzeln auf 2.1/2.2 gerundet)
+    const r = resizeFromCorner(f, 2, { x: 3.3, z: 1.65 }, { proportional: true, grid: 0.1, min: 0.05 });
+    expect(r.w).toBeCloseTo(4.3, 6);
+    expect(r.d).toBeCloseTo(2.15, 6);
+    expect(r.w / r.d).toBeCloseTo(2, 6); // Seitenverhältnis exakt erhalten
   });
 });

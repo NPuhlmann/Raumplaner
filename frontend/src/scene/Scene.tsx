@@ -19,8 +19,8 @@ function ViewSync() {
   const scene = useThree((s) => s.scene);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    window.__worldToScreen = (x: number, z: number) => {
-      const v = new THREE.Vector3(x, 1, z).project(camera);
+    window.__worldToScreen = (x: number, z: number, y = 1) => {
+      const v = new THREE.Vector3(x, y, z).project(camera);
       const rect = gl.domElement.getBoundingClientRect();
       return {
         x: rect.left + ((v.x + 1) / 2) * rect.width,
