@@ -1,30 +1,30 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub Issues
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues and specs for this repo live on GitHub: `NPuhlmann/Raumplaner` (CLI: `gh`).
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- One issue per ticket; publish in dependency order (blockers first) so blocking edges reference real issue numbers
+- Blocking: use GitHub's native blocking relationship where available (`gh issue develop`/sub-issues); otherwise list the blocking issues under a `## Blocked by` section in the issue body
+- Triage state is the `ready-for-agent` / `needs-triage` / `ready-for-human` label (see `triage-labels.md`)
+- Specs and design docs stay in `.scratch/<feature-slug>/` as markdown; the tickets themselves are GitHub issues
+- Comments and conversation history live in the issue thread
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Create one GitHub issue per ticket via `gh issue create`, in dependency order, with the `ready-for-agent` label unless instructed otherwise.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+`gh issue view <number>` (or the issue URL the user passes).
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/wayfinder`.
 
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Map**: a spec/effort doc in `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body); each child ticket is a GitHub issue linked from the map
+- **Child ticket**: a GitHub issue with the question in the body. A `Type:` label or line records the ticket type (`research`/`prototype`/`grilling`/`task`); open/closed records `claimed`/`resolved`
+- **Blocking**: native blocking links, else a `Blocked by:` section listing issue numbers. An issue is unblocked when every issue it lists is closed
+- **Frontier**: `gh issue list --state open --label ready-for-agent`, filtered to issues whose blockers are all closed; lowest number wins
+- **Claim**: assign the issue (or a `claimed` comment) before starting work
+- **Resolve**: close the issue with the answer summarized under a `## Answer` heading, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`
