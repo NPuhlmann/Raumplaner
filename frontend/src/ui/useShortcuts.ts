@@ -10,6 +10,7 @@ export function useShortcuts() {
         s.setPendingWall(null);
         s.setPendingDoor(null);
         s.setPendingDim(null);
+        s.setPendingFurnitureKind(null);
         s.cancelCustom();
         s.clearSelection();
       }

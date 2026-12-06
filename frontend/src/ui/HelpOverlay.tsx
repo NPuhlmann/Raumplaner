@@ -42,7 +42,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
   {
     title: '🪑 Gegenstände',
     items: [
-      ['Platzieren', 'Möbel-Tool: Cursor ans Ziel bewegen, dann den Möbel-Knopf klicken — es wird genau dort platziert (auch direkt auf/über vorhandenen Möbeln). Sofa, Tisch, Stuhl, Sessel, Stehlampe, Bett, Schrank — reale Maße in Metern.'],
+      ['Platzieren', 'Möbel-Tool: Möbel-Art wählen — ein blauer Geist folgt dem Cursor — und mit Klick auf den Plan genau dort ablegen (auch auf/über vorhandenen Möbeln). ESC bricht ab. Sofa, Tisch, Stuhl, Sessel, Stehlampe, Bett, Schrank — reale Maße in Metern.'],
       ['Eigene Form', '✏ Eigene Form: Umriss per Klicks zeichnen, „Abschließen", dann Größe/Höhe im Inspektor.'],
       ['Panel bei Klick', '↖-Tool: Linksklick auf ein Möbel öffnet das Eigenschaften-Panel und lässt es offen (auch wenn die Maus weiterfährt).'],
       ['Verschieben', '↖-Tool: greifen und ziehen.'],

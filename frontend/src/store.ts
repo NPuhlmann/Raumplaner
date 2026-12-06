@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Dimension, Door, Furniture, Plan, Tool, Vec2, Wall } from './types';
+import type { Dimension, Door, Furniture, FurnitureKind, Plan, Tool, Vec2, Wall } from './types';
 import { dist } from './geometry';
 
 export { dist } from './geometry';
@@ -94,8 +94,11 @@ interface State extends Plan {
   /** first clicked point of a dimension line */
   pendingDim: Vec2 | null;
   hoverPoint: Vec2 | null;
+  /** furniture kind armed in the furniture tool: click on the plan drops it there */
+  pendingFurnitureKind: FurnitureKind | null;
 
   setTool: (t: Tool) => void;
+  setPendingFurnitureKind: (k: FurnitureKind | null) => void;
   setSnap: (v: boolean) => void;
   /** replace the selection with a single id (null clears) */
   setSelected: (id: string | null) => void;
@@ -208,8 +211,10 @@ export const useStore = create<State>((set, get) => ({
   pendingDoor: null,
   pendingDim: null,
   hoverPoint: null,
+  pendingFurnitureKind: null,
+  setPendingFurnitureKind: (k) => set({ pendingFurnitureKind: k }),
 
-  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedIds: [], dragActive: false }),
+  setTool: (t) => set({ tool: t, pendingWall: null, pendingDoor: null, pendingDim: null, customPoints: [], selectedIds: [], dragActive: false, ...(t === 'furniture' ? {} : { pendingFurnitureKind: null }) }),
   setSnap: (v) => set({ snapEnabled: v }),
   setSelected: (id) => set({ selectedIds: id ? [id] : [] }),
   toggleSelected: (id) =>

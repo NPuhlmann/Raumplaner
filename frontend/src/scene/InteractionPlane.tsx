@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
 import { setOrbitControls } from './orbitControls';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, snap, snapEndpoint } from '../store';
+import { furnitureDefaults, useStore, snap, snapEndpoint } from '../store';
 import { closestOnWalls, normalizeRect } from '../geometry';
 import { consumeClickSuppressed, startRubber, startWallDraw } from './drag';
-import type { Vec2 } from '../types';
+import type { Furniture, Vec2 } from '../types';
 
 /**
  * Invisible floor plane that captures pointer interactions for all tools.
@@ -27,6 +27,8 @@ export function InteractionPlane() {
   const setSelected = useStore((s) => s.setSelected);
   const setHoverPoint = useStore((s) => s.setHoverPoint);
   const addDoorAt = useStore((s) => s.addDoorAt);
+  const addFurniture = useStore((s) => s.addFurniture);
+  const pendingFurnitureKind = useStore((s) => s.pendingFurnitureKind);
 
   const snapPt = useCallback(
     (p: Vec2): Vec2 => (snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p),
@@ -79,6 +81,15 @@ export function InteractionPlane() {
         }
         return;
       }
+      if (tool === 'furniture') {
+        // a furniture kind is armed: drop it exactly where the cursor is
+        if (pendingFurnitureKind && pendingFurnitureKind !== 'custom') {
+          const p = snapPt(raw);
+          const d = furnitureDefaults(pendingFurnitureKind);
+          addFurniture({ kind: pendingFurnitureKind, x: p.x, z: p.z, rot: 0, w: d.w, d: d.d, h: d.h, label: d.label });
+        }
+        return;
+      }
       if (tool === 'custom') {
         addCustomPoint(snapPt(raw));
         return;
@@ -105,7 +116,7 @@ export function InteractionPlane() {
         setSelected(null);
       }
     },
-    [tool, pendingDim, pendingDoor, walls, snapPt, addCustomPoint, setPendingDoor, addDoor, addDoorAt, setPendingDim, addDimension, setSelected]
+    [tool, pendingDim, pendingDoor, walls, snapPt, addCustomPoint, setPendingDoor, addDoor, addDoorAt, setPendingDim, addDimension, setSelected, addFurniture, pendingFurnitureKind]
   );
 
   const onPointerMove = useCallback(
@@ -144,12 +155,33 @@ export function InteractionPlane() {
         infiniteGrid
       />
       {/* hover marker */}
-      {hover && (tool === 'wall' || tool === 'door' || tool === 'dimension' || tool === 'custom') && (
+      {hover && (tool === 'wall' || tool === 'door' || tool === 'dimension' || tool === 'custom' || (tool === 'furniture' && !pendingFurnitureKind)) && (
         <mesh position={[hover.x, 0.03, hover.z]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.06, 24]} />
           <meshBasicMaterial color="#4f9cf9" />
         </mesh>
       )}
+      {/* furniture ghost: follows the cursor while a kind is armed */}
+      {tool === 'furniture' && pendingFurnitureKind && pendingFurnitureKind !== 'custom' && <FurnitureGhost kind={pendingFurnitureKind} />}
+    </group>
+  );
+}
+
+/** Translucent preview of the armed furniture kind, centered on the hover point. */
+function FurnitureGhost({ kind }: { kind: Exclude<Furniture['kind'], 'custom'> }) {
+  const hover = useStore((s) => s.hoverPoint);
+  if (!hover) return null;
+  const d = furnitureDefaults(kind);
+  return (
+    <group position={[hover.x, 0, hover.z]}>
+      <mesh position={[0, d.h / 2, 0]}>
+        <boxGeometry args={[d.w, d.h, d.d]} />
+        <meshBasicMaterial color="#4f9cf9" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[d.w + 0.1, d.d + 0.1]} />
+        <meshBasicMaterial color="#4f9cf9" transparent opacity={0.25} />
+      </mesh>
     </group>
   );
 }
