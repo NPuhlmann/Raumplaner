@@ -4,7 +4,7 @@ import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore } from '../store';
 import { wallPoints } from '../geometry';
 import { segmentMeshRotY, planRotToMeshY } from '../orientation';
-import { DRAG_DELTA_PX, startGroupDrag } from './drag';
+import { DRAG_DELTA_PX, beginDrag } from './drag';
 import type { Door, Dimension, Wall } from '../types';
 
 const DOOR_HEIGHT = 2.1;
@@ -71,7 +71,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     if (e.button !== 0) return;
     e.stopPropagation();
     if (!interactive || e.shiftKey) return;
-    startGroupDrag(d.id, e.point.x, e.point.z, e.shiftKey);
+    beginDrag({ kind: 'group', anchorId: d.id, px: e.point.x, pz: e.point.z, shift: e.shiftKey });
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();

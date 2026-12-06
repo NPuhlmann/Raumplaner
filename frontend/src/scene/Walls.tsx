@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -6,7 +5,7 @@ import { useStore } from '../store';
 import { obbCorners, wallPoints } from '../geometry';
 import { resolveAll, rotationPivot } from '../selection';
 import { segmentMeshRotY } from '../orientation';
-import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag, startRotateDrag } from './drag';
+import { DRAG_DELTA_PX, beginDrag } from './drag';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -24,7 +23,6 @@ export function Walls() {
 
   return (
     <group>
-      <CaptureBridge />
       {walls.map((w) => (
         <WallMesh
           key={w.id}
@@ -74,7 +72,7 @@ export function RotateHandle() {
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    startRotateDrag(selectedIds, e.point.x, e.point.z);
+    beginDrag({ kind: 'rotate', ids: selectedIds, px: e.point.x, pz: e.point.z });
   };
 
   const KNOB_H = 1.4;
@@ -97,52 +95,6 @@ export function RotateHandle() {
   );
 }
 
-/**
- * Invisible full-viewport plane that receives ALL pointer events while any
- * drag is active (r3f routes events to the capture target). This is the only
- * reliable way to keep drag moves flowing after the pointer leaves the
- * dragged mesh.
- */
-function CaptureBridge() {
-  const active = useStore((s) => s.dragActive);
-  const hit = useRef(new THREE.Vector3());
-  const plane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
-  useEffect(() => {
-    if (!active) return;
-    // Safety net: a pointerup/lostpointercapture that never reaches the
-    // canvas (released outside the window, OS gesture, etc.) must not leave
-    // the drag stuck to the cursor.
-    const onUp = () => endDrag();
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [active]);
-  if (!active) return null;
-
-  return (
-    <mesh
-      position={[0, 0.05, 0]}
-      rotation={[-Math.PI / 2, 0, 0]}
-      onPointerMove={(e) => {
-        if (!isDragging()) return;
-        e.stopPropagation();
-        if (!e.ray.intersectPlane(plane.current, hit.current)) return;
-        moveDrag(hit.current.x, hit.current.z);
-      }}
-      onPointerUp={(e) => {
-        e.stopPropagation();
-        endDrag();
-      }}
-    >
-      <planeGeometry args={[400, 400]} />
-      <meshBasicMaterial visible={false} />
-    </mesh>
-  );
-}
-
 function WallMesh({ wall, selected, interactive, onSelect }: {
   wall: Wall;
   selected: boolean;
@@ -161,7 +113,7 @@ function WallMesh({ wall, selected, interactive, onSelect }: {
   const onSegDown = (e: ThreeEvent<PointerEvent>) => {
     if (!interactive || e.button !== 0) return;
     e.stopPropagation();
-    if (!e.shiftKey) startGroupDrag(wall.id, e.point.x, e.point.z, e.shiftKey);
+    if (!e.shiftKey) beginDrag({ kind: 'group', anchorId: wall.id, px: e.point.x, pz: e.point.z, shift: e.shiftKey });
   };
 
   return (
@@ -226,7 +178,7 @@ function PointHandle({ point, which, wallId, kind }: {
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    startPointDrag(wallId, which, e.point.x, e.point.z);
+    beginDrag({ kind: 'point', wallId, which, px: e.point.x, pz: e.point.z });
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => e.stopPropagation();
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -265,7 +217,7 @@ function MidHandle({ mid, segIndex, wall }: { mid: Vec2; segIndex: number; wall:
     const interior = (wall.points ?? []).slice();
     interior.splice(segIndex, 0, { ...mid });
     updateWall(wall.id, { points: interior });
-    startPointDrag(wall.id, segIndex, e.point.x, e.point.z);
+    beginDrag({ kind: 'point', wallId: wall.id, which: segIndex, px: e.point.x, pz: e.point.z });
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => e.stopPropagation();
 

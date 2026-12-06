@@ -17,28 +17,38 @@ import {
   type DragState,
   type EndResult,
 } from './dragStep';
-import type { Furniture, Vec2, Wall } from '../types';
+import type { Vec2 } from '../types';
 
 /** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
 export const DRAG_DELTA_PX = 6;
 
 /**
- * Dünner Wrapper über der reinen Drag-Reduktion (dragStep.ts, Issue #16):
- * er besitzt den laufenden Drag, füttert ihn mit Store-Snapshots und
- * Zeigerpositionen und schreibt die Ergebnisse (Patches, Fertig-Entscheidung)
- * in den Store. Der Pointer-Lifecycle (CaptureBridge, Safety-Net,
- * Kamerasteuerung, Click-Suppression) bleibt hier, bis Issue #17 ihn bündelt.
+ * Drag-Modul (Issue #16/#17): Owner des Pointer-Lifecycle.
  *
- * kinds:
- *  - group:    move all selected entities together (relative offsets kept)
- *  - point:    drag a wall endpoint ('a'/'b') or an interior kink point (index)
- *  - wallDraw: press-drag-release creates a wall (wall tool)
- *  - rubber:   rubber-band selection rectangle (select tool)
- *  - rotate:   rotation drag on the pivot handle
- *  - resize:   drag a furniture corner handle to scale width/depth
+ * - reine Reduktion lebt in dragStep.ts (Issue #16)
+ * - die Event-Brücke (DragController.tsx) füttert moveDrag/endDrag; sie ist
+ *   DAUERHAFT gemountet, damit kein Move/Release vor dem React-Commit
+ *   verloren geht (schnische Drags endeten sonst mit veraltetem Anker)
+ * - die Aufrufer starten nur noch einen Drag über beginDrag (Art + Anker)
+ *   und kennen weder Capture-Brücke noch Unterdrückungs-Flags: die
+ *   Click-Suppression nach Rubber-Band/Drehgriff/Resize ist verdeckte
+ *   Implementation hinter handleFloorClick.
+ *
+ * Kamerasteuerung: das Einfrieren der OrbitControls passiert bewusst
+ * SYNCHRON in begin()/finish() (nicht im React-Effect des Controllers) —
+ * ein Frame Verzögerung würde die Kamera mitten in den Drag rotieren lassen.
  */
 
-export interface DragSession {
+/** Drag-Arten für das Caller-Interface (Art + Anker). */
+export type DragBegin =
+  | { kind: 'group'; anchorId: string; px: number; pz: number; shift: boolean }
+  | { kind: 'rotate'; ids: string[]; px: number; pz: number }
+  | { kind: 'resize'; id: string; corner: number; px: number; pz: number; shift: boolean }
+  | { kind: 'point'; wallId: string; which: 'a' | 'b' | number; px: number; pz: number }
+  | { kind: 'wallDraw'; px: number; pz: number }
+  | { kind: 'rubber'; px: number; pz: number; shift: boolean };
+
+interface DragSession {
   state: DragState;
   /** Plan-Snapshot für die reine Reduktion */
   snap: DragSnapshot;
@@ -50,18 +60,8 @@ export interface DragSession {
 
 let drag: DragSession | null = null;
 let shiftListenersActive = false;
-/** set when a rubber-band or rotation drag just ended, so the following click doesn't clear the selection */
-let clickSuppressed = false;
-
-export function isDragging(): boolean {
-  return drag !== null;
-}
-
-export function consumeClickSuppressed(): boolean {
-  const v = clickSuppressed;
-  clickSuppressed = false;
-  return v;
-}
+/** verdeckt: ein Drag dieser Art darf den nächsten Boden-Klick nicht auswerten */
+let suppressNextFloorClick = false;
 
 function onShiftKey(e: KeyboardEvent, down: boolean) {
   if (drag) drag.shiftHeld = down;
@@ -134,123 +134,106 @@ function applyEnd(res: EndResult) {
       s.setSelected(res.id);
       break;
     case 'suppressClick':
-      clickSuppressed = true;
+      suppressNextFloorClick = true;
       break;
     case 'none':
       break;
   }
 }
 
-/* ---------- rigid rotation (inspector buttons) ---------- */
+/* ---------- Caller-Interface ---------- */
 
 /**
- * Rotate the whole current selection rigidly around its pivot (Pivot-Regel
- * aus dem Selektions-Modul): positions orbit the pivot, each object's own rot
- * increases by the same angle — relative distances stay preserved.
+ * Einen Drag starten — das komplette Caller-Interface. Art + Anker genügen;
+ * Snapshot, Shift-Listener, Kamerasteuerung und Click-Suppression sind
+ * innere Angelegenheiten.
  */
-export function rotateSelection(ids: string[], rad: number) {
+export function beginDrag(b: DragBegin) {
   const s = useStore.getState();
-  const pivot = rotationPivot(ids, s);
-  if (!pivot) return;
-  applyPatches(rotateEntities(ids, rad, pivot, rigidSourceOf(ids)), s.update);
-}
-
-/* ---------- group drag (move whole selection) ---------- */
-
-export function startGroupDrag(anchorId: string, px: number, pz: number, shift: boolean) {
-  const s = useStore.getState();
-  let ids = s.selectedIds;
-  if (!ids.includes(anchorId)) {
-    ids = [anchorId];
-    s.setSelected(anchorId);
+  switch (b.kind) {
+    case 'group': {
+      let ids = s.selectedIds;
+      if (!ids.includes(b.anchorId)) {
+        ids = [b.anchorId];
+        s.setSelected(b.anchorId);
+      }
+      if (resolveAll(ids, s).length === 0) return;
+      drag = {
+        state: { kind: 'group', anchorId: b.anchorId, sx: b.px, sz: b.pz, shift: b.shift, rigid: { ids, source: rigidSourceOf(ids) } },
+        snap: { ...freshSnap(), selectedIds: ids },
+        last: { x: b.px, z: b.pz },
+        shiftHeld: begin(b.shift),
+      };
+      return;
+    }
+    case 'rotate': {
+      if (b.ids.length < 1) return;
+      const pivot = rotationPivot(b.ids, s);
+      if (!pivot || resolveAll(b.ids, s).length === 0) return;
+      // a0 stays null until the first meaningful pointer move: grabbing the knob
+      // exactly on the pivot gives atan2(0,0)=0, which would inject a fake angle
+      drag = {
+        state: { kind: 'rotate', pivot, a0: null, angle: 0, rigid: { ids: b.ids, source: rigidSourceOf(b.ids) } },
+        snap: freshSnap(),
+        last: { x: b.px, z: b.pz },
+        shiftHeld: begin(),
+      };
+      return;
+    }
+    case 'resize': {
+      const f = s.furniture.find((x) => x.id === b.id);
+      if (!f) return;
+      drag = {
+        state: { kind: 'resize', id: b.id, corner: b.corner },
+        snap: { ...freshSnap(), furniture: { ...f } },
+        last: { x: b.px, z: b.pz },
+        shiftHeld: begin(b.shift),
+      };
+      return;
+    }
+    case 'point': {
+      drag = { state: { kind: 'point', wallId: b.wallId, which: b.which }, snap: freshSnap(), last: { x: b.px, z: b.pz }, shiftHeld: begin() };
+      return;
+    }
+    case 'wallDraw': {
+      const snap = freshSnap();
+      const down = dockEndpoint(snapPoint({ x: b.px, z: b.pz }, snapshotPolicy(snap)), wallEnds(snap.walls));
+      const pending = s.pendingWall;
+      drag = {
+        state: { kind: 'wallDraw', a: pending ? { ...pending.a } : down, down, fromPending: pending !== null },
+        snap,
+        last: down,
+        shiftHeld: begin(),
+      };
+      return;
+    }
+    case 'rubber': {
+      const snap = freshSnap();
+      const p = snapPoint({ x: b.px, z: b.pz }, snapshotPolicy(snap));
+      suppressNextFloorClick = false; // a fresh press invalidates any stale suppression
+      drag = { state: { kind: 'rubber', x0: p.x, z0: p.z, shift: b.shift }, snap, last: p, shiftHeld: begin(b.shift) };
+      return;
+    }
   }
-  if (resolveAll(ids, s).length === 0) return;
-  drag = {
-    state: { kind: 'group', anchorId, sx: px, sz: pz, shift, rigid: { ids, source: rigidSourceOf(ids) } },
-    snap: { ...freshSnap(), selectedIds: ids },
-    last: { x: px, z: pz },
-    shiftHeld: begin(shift),
-  };
 }
-
-/* ---------- pivot-handle rotation drag ---------- */
 
 /**
- * Start a rotation drag on the pivot handle: the selection follows the
- * pointer's angle around the pivot (Excalidraw-style turn handle).
+ * Klick auf den Boden auswerten (Select-Tool). Gibt true zurück, wenn der
+ * Klick die Auswahl leeren soll; nach Rubber-Band-, Drehgriff- oder
+ * Resize-Drag grüßt der Klick nicht mehr — die Suppression ist hier
+ * verdeckt, kein Aufrufer-Fakt.
  */
-export function startRotateDrag(ids: string[], px: number, pz: number) {
-  const s = useStore.getState();
-  if (ids.length < 1) return;
-  const pivot = rotationPivot(ids, s);
-  if (!pivot) return;
-  if (resolveAll(ids, s).length === 0) return;
-  // a0 stays null until the first meaningful pointer move: grabbing the knob
-  // exactly on the pivot gives atan2(0,0)=0, which would inject a fake angle
-  drag = {
-    state: { kind: 'rotate', pivot, a0: null, angle: 0, rigid: { ids, source: rigidSourceOf(ids) } },
-    snap: freshSnap(),
-    last: { x: px, z: pz },
-    shiftHeld: begin(),
-  };
+export function handleFloorClick(): boolean {
+  if (suppressNextFloorClick) {
+    suppressNextFloorClick = false;
+    return false;
+  }
+  return true;
 }
 
-/* ---------- corner-handle resize drag (single furniture) ---------- */
+/* ---------- move / end (von der Event-Brücke gefüttert) ---------- */
 
-/**
- * Start a resize drag on a furniture corner handle: width/depth scale live
- * along the furniture's local axes, the opposite corner stays fixed. Shift
- * (pressed or released mid-drag) scales proportionally.
- */
-export function startResizeDrag(id: string, corner: number, px: number, pz: number, shift: boolean) {
-  const s = useStore.getState();
-  const f = s.furniture.find((x) => x.id === id);
-  if (!f) return;
-  drag = {
-    state: { kind: 'resize', id, corner },
-    snap: { ...freshSnap(), furniture: { ...f } },
-    last: { x: px, z: pz },
-    shiftHeld: begin(shift),
-  };
-}
-
-/* ---------- wall point drag (endpoint or kink) ---------- */
-
-export function startPointDrag(wallId: string, which: 'a' | 'b' | number, px: number, pz: number) {
-  drag = { state: { kind: 'point', wallId, which }, snap: freshSnap(), last: { x: px, z: pz }, shiftHeld: begin() };
-}
-
-/* ---------- wall draw (press-drag-release) ---------- */
-
-export function startWallDraw(px: number, pz: number) {
-  const s = useStore.getState();
-  const snap = freshSnap();
-  const down = dockEndpoint(snapPoint({ x: px, z: pz }, snapshotPolicy(snap)), wallEnds(snap.walls));
-  const pending = s.pendingWall;
-  drag = {
-    state: { kind: 'wallDraw', a: pending ? { ...pending.a } : down, down, fromPending: pending !== null },
-    snap,
-    last: down,
-    shiftHeld: begin(),
-  };
-}
-
-/* ---------- rubber-band selection ---------- */
-
-export function startRubber(px: number, pz: number, shift: boolean) {
-  const snap = freshSnap();
-  const p = snapPoint({ x: px, z: pz }, snapshotPolicy(snap));
-  clickSuppressed = false; // a fresh press invalidates any stale suppression flag
-  drag = {
-    state: { kind: 'rubber', x0: p.x, z0: p.z, shift },
-    snap,
-    last: p,
-    shiftHeld: begin(shift),
-  };
-}
-
-/* ---------- move / end ---------- */
-
+/** Moves einsammeln — wird von der Event-Brücke (DragController) gefüttert. */
 export function moveDrag(wx: number, wz: number) {
   if (!drag) return;
   const d = drag;
@@ -271,14 +254,30 @@ export function moveDrag(wx: number, wz: number) {
   if (res.view?.hoverPoint) s.setHoverPoint(res.view.hoverPoint);
   if (d.state.kind === 'resize') {
     // resize changed the furniture: keep the snapshot in sync for the next step
-    const f = s.furniture.find((x) => x.id === (d.state as Extract<DragState, { kind: 'resize' }>).id);
+    const f = s.furniture.find((x) => x.id === d.state.id);
     if (f) d.snap.furniture = { ...f };
   }
   d.last = { x: wx, z: wz };
 }
 
-export function endDrag() {
+/**
+ * Laufende Drag-Session als Referenz (null = keine). Dient als
+ * Identitätsanker: Das Safety-Net (DragController) merkt sich die Session
+ * beim pointerup und schließt über endDrag(session) nur noch genau diese —
+ * ist sie inzwischen beendet oder ersetzt, bleibt der neue Zustand unangetastet.
+ */
+export function activeDrag(): object | null {
+  return drag;
+}
+
+/**
+ * Drag beenden — wird von der Event-Brücke (DragController) gefüttert.
+ * Idempotent: ohne laufende Session ein No-op. Mit `session` zusätzlich
+ * identitätsgeprüft (Safety-Net-Timeouts alter Drags laufen ins Leere).
+ */
+export function endDrag(session?: object) {
   if (!drag) return;
+  if (session !== undefined && session !== drag) return;
   const d = drag;
   const s = useStore.getState();
 
@@ -288,7 +287,7 @@ export function endDrag() {
       break;
     case 'rubber': {
       s.setRubberRect(null);
-      clickSuppressed = true;
+      suppressNextFloorClick = true;
       applyEnd(endRubber(d.state, d.last, d.snap, s.getPlan()));
       break;
     }
@@ -306,4 +305,16 @@ export function endDrag() {
   finish();
 }
 
-export type { Furniture, Wall };
+/* ---------- rigid rotation (inspector buttons) ---------- */
+
+/**
+ * Rotate the whole current selection rigidly around its pivot (Pivot-Regel
+ * aus dem Selektions-Modul): positions orbit the pivot, each object's own rot
+ * increases by the same angle — relative distances stay preserved.
+ */
+export function rotateSelection(ids: string[], rad: number) {
+  const s = useStore.getState();
+  const pivot = rotationPivot(ids, s);
+  if (!pivot) return;
+  applyPatches(rotateEntities(ids, rad, pivot, rigidSourceOf(ids)), s.update);
+}

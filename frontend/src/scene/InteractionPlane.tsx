@@ -6,7 +6,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { furnitureDefaults, useStore } from '../store';
 import { dockEndpoint, policyFrom, snapPoint, wallEnds } from '../snap';
 import { closestOnWalls, normalizeRect } from '../geometry';
-import { consumeClickSuppressed, startRubber, startWallDraw } from './drag';
+import { beginDrag, handleFloorClick } from './drag';
 import type { Furniture, Vec2 } from '../types';
 
 /**
@@ -47,10 +47,10 @@ export function InteractionPlane() {
       if (e.button !== 0) return; // right/middle button stays with OrbitControls (pan/zoom)
       if (tool === 'wall') {
         e.stopPropagation();
-        startWallDraw(e.point.x, e.point.z);
+        beginDrag({ kind: 'wallDraw', px: e.point.x, pz: e.point.z });
       } else if (tool === 'select') {
         e.stopPropagation();
-        startRubber(e.point.x, e.point.z, e.shiftKey);
+        beginDrag({ kind: 'rubber', px: e.point.x, pz: e.point.z, shift: e.shiftKey });
       }
     },
     [tool]
@@ -60,7 +60,7 @@ export function InteractionPlane() {
     (e: ThreeEvent<MouseEvent>) => {
       const raw = { x: e.point.x, z: e.point.z };
       if (tool === 'wall') {
-        // handled by the pointerdown/drag flow (startWallDraw/endDrag)
+        // handled by the pointerdown/drag flow (beginDrag wallDraw / endDrag)
         return;
       }
       if (tool === 'door') {
@@ -114,9 +114,7 @@ export function InteractionPlane() {
         return;
       }
       if (tool === 'select') {
-        // a rubber-band drag just ended -> keep its result; only a plain
-        // click on empty floor clears the selection
-        if (consumeClickSuppressed()) return;
+        if (!handleFloorClick()) return;
         setSelected(null);
       }
     },

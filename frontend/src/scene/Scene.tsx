@@ -5,6 +5,7 @@ import type { OrbitControls } from 'three-stdlib';
 import { useStore } from '../store';
 import { InteractionPlane, PendingCustomOutline, PendingDimension, RubberBand, SceneSetup } from './InteractionPlane';
 import { Walls, PendingWall, RotateHandle } from './Walls';
+import { DragBridge } from './DragController';
 import { Doors, PendingDoor, Dimensions, WallLabels } from './DoorsDimensions';
 import { FurnitureLayer } from './Furniture';
 import { setHtmlPortalTarget } from './htmlPortal';
@@ -68,6 +69,7 @@ export function Scene() {
       <Canvas shadows dpr={[1, 2]} camera={{ fov: 45, position: [0, 25, 0.0001] }} style={{ background: '#e8e4dc' }}>
         <ViewSync />
         <SceneSetup />
+        <DragBridge />
         <InteractionPlane />
         <RubberBand />
         <Walls />

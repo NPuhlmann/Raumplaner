@@ -4,7 +4,7 @@ import { getHtmlPortalTarget } from './htmlPortal';
 import { useStore } from '../store';
 import { CORNER_SIGNS, overlappingIds } from '../geometry';
 import { localToWorld, planRotToMeshY } from '../orientation';
-import { DRAG_DELTA_PX, startGroupDrag, startResizeDrag } from './drag';
+import { DRAG_DELTA_PX, beginDrag } from './drag';
 import type { Furniture } from '../types';
 
 export function FurnitureLayer() {
@@ -35,7 +35,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
     e.stopPropagation();
     // shift+click only toggles the selection (handled in onClick); otherwise
     // start a group drag of the whole current selection
-    if (!e.shiftKey) startGroupDrag(f.id, e.point.x, e.point.z, e.shiftKey);
+    if (!e.shiftKey) beginDrag({ kind: 'group', anchorId: f.id, px: e.point.x, pz: e.point.z, shift: e.shiftKey });
   };
 
   // while the furniture tool is active, clicking on top of an existing item
@@ -111,7 +111,7 @@ function FurnitureMesh({ f, overlapping }: { f: Furniture; overlapping: boolean 
 /**
  * Excalidraw-style corner handles for a single selected furniture piece:
  * dragging one scales width/depth live (opposite corner fixed, local axes,
- * shift = proportional — see startResizeDrag).
+ * shift = proportional — see beginDrag kind 'resize').
  */
 function CornerHandles({ f }: { f: Furniture }) {
   return (
@@ -128,7 +128,7 @@ function CornerHandles({ f }: { f: Furniture }) {
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            startResizeDrag(f.id, i, e.point.x, e.point.z, e.shiftKey);
+            beginDrag({ kind: 'resize', id: f.id, corner: i, px: e.point.x, pz: e.point.z, shift: e.shiftKey });
           }}
           onClick={(e) => e.stopPropagation()}
           userData={{ hint: 'Ecke ziehen: Breite/Tiefe skalieren (Shift: proportional)' }}
