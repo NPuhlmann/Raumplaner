@@ -4,7 +4,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import type { OrbitControls } from 'three-stdlib';
 import { useStore } from '../store';
 import { InteractionPlane, PendingCustomOutline, PendingDimension, RubberBand, SceneSetup } from './InteractionPlane';
-import { Walls, PendingWall } from './Walls';
+import { Walls, PendingWall, RotateHandle } from './Walls';
 import { Doors, PendingDoor, Dimensions, WallLabels } from './DoorsDimensions';
 import { FurnitureLayer } from './Furniture';
 import { setHtmlPortalTarget } from './htmlPortal';
@@ -78,6 +78,7 @@ export function Scene() {
         <PendingDimension />
         <PendingCustomOutline />
         <WallLabels />
+        <RotateHandle />
         <FurnitureLayer />
       </Canvas>
     </div>

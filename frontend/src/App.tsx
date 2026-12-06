@@ -1,79 +1,85 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Scene } from './scene/Scene';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector } from './ui/Inspector';
 import { useShortcuts } from './ui/useShortcuts';
 import { HelpOverlay } from './ui/HelpOverlay';
 import { useStore } from './store';
+import { downloadPlanFile, downloadPlanSvg, parsePlanFile, sanitizeBaseName } from './fileTransfer';
 
-const API = 'http://127.0.0.1:8000/api';
-
+/**
+ * V1: no server persistence — the plan lives in the browser and travels as a
+ * .raumplan.json file (see docs/adr/0001-v1-ohne-server-persistenz.md).
+ * The FastAPI backend stays in the repo for V2 (project management).
+ */
 export default function App() {
   useShortcuts();
-  const loadPlan = useStore((s) => s.loadPlan);
   const getPlan = useStore((s) => s.getPlan);
+  const loadPlan = useStore((s) => s.loadPlan);
   const clearAll = useStore((s) => s.clearAll);
-  const [project, setProject] = useState('raum1');
+  const [planName, setPlanName] = useState('Mein Plan');
   const [status, setStatus] = useState('');
-  const dirty = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  // load plan on mount / project change
-  useEffect(() => {
-    fetch(`${API}/plans/${project}`)
-      .then((r) => r.json())
-      .then((p) => { loadPlan(p); dirty.current = false; setStatus(`Geladen: ${project}`); })
-      .catch(() => setStatus('⚠ Backend nicht erreichbar (nur lokaler Modus)'));
-  }, [project, loadPlan]);
-
-  // mark dirty only on real plan changes (ignore hover/selection churn)
-  useEffect(() => {
-    let prev = JSON.stringify(getPlan());
-    const unsub = useStore.subscribe(() => {
-      const now = JSON.stringify(getPlan());
-      if (now !== prev) {
-        prev = now;
-        dirty.current = true;
-      }
-    });
-    return unsub;
-  }, [getPlan]);
-
-  // autosave every 10 s if dirty
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (!dirty.current) return;
-      fetch(`${API}/plans/${project}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(getPlan()),
+  const importFile = (f: File) => {
+    f.text()
+      .then((text) => {
+        const plan = parsePlanFile(text);
+        setPlanName(sanitizeBaseName(f.name));
+        loadPlan(plan);
+        setStatus(`Geladen: ${f.name}`);
       })
-        .then(() => { dirty.current = false; setStatus(`Gespeichert: ${project} (${new Date().toLocaleTimeString()})`); })
-        .catch(() => setStatus('⚠ Speichern fehlgeschlagen'));
-    }, 10000);
-    return () => clearInterval(t);
-  }, [project, getPlan]);
+      .catch((e) => setStatus(`⚠ ${e instanceof Error ? e.message : 'Datei konnte nicht gelesen werden'}`));
+  };
 
-  const saveNow = () => {
-    fetch(`${API}/plans/${project}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(getPlan()),
-    })
-      .then(() => { dirty.current = false; setStatus(`Gespeichert: ${project}`); })
-      .catch(() => setStatus('⚠ Speichern fehlgeschlagen'));
+  const exportFile = () => {
+    downloadPlanFile(getPlan(), planName);
+    setStatus(`Als Datei gespeichert: ${sanitizeBaseName(planName)}.raumplan.json`);
+  };
+
+  const exportSvg = () => {
+    downloadPlanSvg(getPlan(), planName);
+    setStatus(`Grundriss als SVG gespeichert: ${sanitizeBaseName(planName)}.grundriss.svg`);
   };
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const f = e.dataTransfer.files?.[0];
+        if (f) importFile(f);
+      }}
+    >
       <header className="topbar">
         <h1>🏠 Raumplaner</h1>
         <div className="project-controls">
           <input
-            value={project}
-            onChange={(e) => setProject(e.target.value.replace(/[^\w\-.]/g, ''))}
-            title="Projektname"
+            value={planName}
+            onChange={(e) => setPlanName(e.target.value)}
+            title="Name des Plans (wird für Datei-Export verwendet)"
           />
-          <button className="tool-btn" onClick={saveNow}>💾 Speichern</button>
+          <button className="tool-btn" onClick={exportFile} title="Plan als .raumplan.json herunterladen">
+            ⬇ Datei speichern
+          </button>
+          <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Plan aus .raumplan.json laden (oder Datei hierher ziehen)">
+            📂 Datei öffnen
+          </button>
+          <button className="tool-btn" onClick={exportSvg} title="Grundriss (Draufsicht) als SVG herunterladen">
+            🖼 Grundriss-SVG
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,.raumplan.json,application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) importFile(f);
+              e.target.value = '';
+            }}
+          />
           <button
             className="tool-btn danger"
             onClick={() => { if (confirm('Alles löschen?')) clearAll(); }}
@@ -82,6 +88,10 @@ export default function App() {
           </button>
         </div>
         <div className="status">{status}</div>
+        <nav className="legal-links" aria-label="Rechtliches">
+          <a href="impressum.html">Impressum</a>
+          <a href="datenschutz.html">Datenschutz</a>
+        </nav>
       </header>
       <div className="main">
         <div className="viewport" id="viewport">

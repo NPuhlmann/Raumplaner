@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, snap } from '../store';
-import { wallPoints } from '../geometry';
-import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag } from './drag';
+import { selectionCentroid, wallPoints } from '../geometry';
+import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag, startRotateDrag } from './drag';
 import type { Vec2, Wall } from '../types';
 
 const WALL_HEIGHT = 2.5;
@@ -35,6 +35,63 @@ export function Walls() {
           }}
         />
       ))}
+    </group>
+  );
+}
+
+/**
+ * Pivot handle for a multi-selection: a small sphere at the centroid of all
+ * selected objects. Dragging it rotates the whole selection rigidly around
+ * the pivot (Excalidraw-style turn handle). Only shown for 2+ selections.
+ */
+export function RotateHandle() {
+  const selectedIds = useStore((s) => s.selectedIds);
+  const tool = useStore((s) => s.tool);
+  const walls = useStore((s) => s.walls);
+  const doors = useStore((s) => s.doors);
+  const furniture = useStore((s) => s.furniture);
+  if (tool !== 'select' || selectedIds.length < 2) return null;
+  const pivot = selectionCentroid(selectedIds, { walls, doors, furniture });
+  if (!pivot) return null;
+
+  // knob sits on the bounding circle of the selection (pivot -> farthest
+  // object + margin), so a grab always has a well-defined angle around the
+  // pivot — a knob exactly on the pivot could only be dragged radially.
+  let radius = 0.8;
+  const reach = (x: number, z: number) => {
+    radius = Math.max(radius, Math.hypot(x - pivot.x, z - pivot.z) + 0.4);
+  };
+  for (const id of selectedIds) {
+    const f = furniture.find((x) => x.id === id);
+    if (f) { reach(f.x, f.z); continue; }
+    const d = doors.find((x) => x.id === id);
+    if (d) { reach(d.x, d.z); continue; }
+    const w = walls.find((x) => x.id === id);
+    if (w) for (const p of wallPoints(w)) reach(p.x, p.z);
+  }
+
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    startRotateDrag(pivot, e.point.x, e.point.z);
+  };
+
+  const KNOB_H = 1.4;
+  return (
+    <group position={[pivot.x, 0, pivot.z]}>
+      {/* grabbable knob at the selection's bounding radius, lifted above the
+          floor so it is never occluded by the furniture */}
+      <mesh position={[radius, KNOB_H, 0]} onPointerDown={onDown}>
+        <sphereGeometry args={[0.16, 20, 16]} />
+        <meshStandardMaterial color="#4f9cf9" />
+      </mesh>
+      {/* leader line from the floor pivot out to the knob */}
+      <Line points={[[0, 0.02, 0], [radius, KNOB_H, 0]]} color="#4f9cf9" lineWidth={1} dashed dashSize={0.08} gapSize={0.06} />
+      {/* visual ring on the floor around the pivot */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.22, 0.25, 40]} />
+        <meshBasicMaterial color="#4f9cf9" transparent opacity={0.7} side={THREE.DoubleSide} />
+      </mesh>
     </group>
   );
 }

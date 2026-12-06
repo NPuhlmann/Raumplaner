@@ -113,19 +113,44 @@ export function scaleWall(w: Wall, newLen: number): Pick<Wall, 'a' | 'b' | 'poin
 
 /** Rotate a wall around its own midpoint by rad (keeps length, changes direction). */
 export function rotateWall(w: Wall, rad: number): Pick<Wall, 'a' | 'b' | 'points'> {
-  const pts = wallPoints(w);
-  const cx = (w.a.x + w.b.x) / 2;
-  const cz = (w.a.z + w.b.z) / 2;
+  return rotateWallAround(w, rad, { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 });
+}
+
+/** Rotate a point around a pivot by rad (right-handed rotation in the XZ plane). */
+export function rotateAround(p: Vec2, rad: number, pivot: Vec2): Vec2 {
   const c = Math.cos(rad);
   const s = Math.sin(rad);
-  const rot = (p: Vec2): Vec2 => {
-    const dx = p.x - cx;
-    const dz = p.z - cz;
-    return { x: cx + dx * c - dz * s, z: cz + dx * s + dz * c };
-  };
-  const scaled = pts.map(rot);
-  const interior = scaled.slice(1, -1);
-  return { a: scaled[0], b: scaled[scaled.length - 1], points: interior.length ? interior : undefined };
+  const dx = p.x - pivot.x;
+  const dz = p.z - pivot.z;
+  return { x: pivot.x + dx * c - dz * s, z: pivot.z + dx * s + dz * c };
+}
+
+/** Rotate a wall rigidly around an arbitrary pivot (keeps length and shape). */
+export function rotateWallAround(w: Wall, rad: number, pivot: Vec2): Pick<Wall, 'a' | 'b' | 'points'> {
+  const pts = wallPoints(w).map((p) => rotateAround(p, rad, pivot));
+  const interior = pts.slice(1, -1);
+  return { a: pts[0], b: pts[pts.length - 1], points: interior.length ? interior : undefined };
+}
+
+/** Centroid (average of vertex positions) of all selected entities. */
+export function selectionCentroid(
+  ids: string[],
+  plan: { walls: Wall[]; doors: { id: string; x: number; z: number }[]; furniture: { id: string; x: number; z: number }[] }
+): Vec2 | null {
+  let sx = 0, sz = 0, n = 0;
+  const visit = (x: number, z: number) => { sx += x; sz += z; n++; };
+  for (const id of ids) {
+    const w = plan.walls.find((x) => x.id === id);
+    if (w) {
+      for (const p of wallPoints(w)) visit(p.x, p.z);
+      continue;
+    }
+    const d = plan.doors.find((x) => x.id === id);
+    if (d) visit(d.x, d.z);
+    const f = plan.furniture.find((x) => x.id === id);
+    if (f) visit(f.x, f.z);
+  }
+  return n === 0 ? null : { x: sx / n, z: sz / n };
 }
 
 /* ---------- doors: closest point on any wall segment ---------- */

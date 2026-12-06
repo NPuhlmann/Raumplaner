@@ -1,7 +1,7 @@
 import { useStore, snap, snapEndpoint, dist } from '../store';
 import { getOrbitControls } from './orbitControls';
-import { idsInRect, normalizeRect } from '../geometry';
-import type { Vec2 } from '../types';
+import { idsInRect, normalizeRect, selectionCentroid, rotateAround, rotateWallAround } from '../geometry';
+import type { Vec2, Wall } from '../types';
 
 /** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
 export const DRAG_DELTA_PX = 6;
@@ -26,7 +26,13 @@ type Drag =
   | { kind: 'group'; anchorId: string; sx: number; sz: number; shift: boolean; items: DragItem[] }
   | { kind: 'point'; wallId: string; which: 'a' | 'b' | number }
   | { kind: 'wallDraw'; a: Vec2; down: Vec2; fromPending: boolean }
-  | { kind: 'rubber'; x0: number; z0: number; x1: number; z1: number; shift: boolean };
+  | { kind: 'rubber'; x0: number; z0: number; x1: number; z1: number; shift: boolean }
+  | { kind: 'rotate'; pivot: Vec2; a0: number | null; items: RotateItem[]; angle: number };
+
+/** Snapshot of a selected entity for rigid group rotation. */
+type RotateItem =
+  | { type: 'furniture' | 'door'; id: string; x: number; z: number; rot: number }
+  | { type: 'wall'; id: string; wall: Wall };
 
 let drag: Drag | null = null;
 let last: Vec2 = { x: 0, z: 0 };
@@ -61,6 +67,33 @@ function snapPt(p: Vec2): Vec2 {
   return snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p;
 }
 
+/* ---------- rigid group rotation (inspector button) ---------- */
+
+/**
+ * Rotate the whole current selection rigidly around its centroid: positions
+ * orbit the pivot, each object's own rot increases by the same angle —
+ * relative distances and angles stay preserved.
+ */
+export function rotateSelection(ids: string[], rad: number) {
+  const s = useStore.getState();
+  const pivot = selectionCentroid(ids, s);
+  if (!pivot) return;
+  for (const id of ids) {
+    const f = s.furniture.find((x) => x.id === id);
+    if (f) {
+      s.updateFurniture(id, { ...rotateAround({ x: f.x, z: f.z }, rad, pivot), rot: f.rot + rad });
+      continue;
+    }
+    const d = s.doors.find((x) => x.id === id);
+    if (d) {
+      s.updateDoor(id, { ...rotateAround({ x: d.x, z: d.z }, rad, pivot), rot: d.rot + rad });
+      continue;
+    }
+    const w = s.walls.find((x) => x.id === id);
+    if (w) s.updateWall(id, rotateWallAround(w, rad, pivot));
+  }
+}
+
 /* ---------- group drag (move whole selection) ---------- */
 
 export function startGroupDrag(anchorId: string, px: number, pz: number, shift: boolean) {
@@ -81,6 +114,33 @@ export function startGroupDrag(anchorId: string, px: number, pz: number, shift: 
   }
   if (items.length === 0) return;
   drag = { kind: 'group', anchorId, sx: px, sz: pz, shift, items };
+  last = { x: px, z: pz };
+  begin();
+}
+
+/* ---------- pivot-handle rotation drag ---------- */
+
+/**
+ * Start a rotation drag on the pivot handle: the selection follows the
+ * pointer's angle around the pivot (Excalidraw-style turn handle).
+ */
+export function startRotateDrag(pivot: Vec2, px: number, pz: number) {
+  const s = useStore.getState();
+  const ids = s.selectedIds;
+  if (ids.length < 2) return;
+  const items: RotateItem[] = [];
+  for (const id of ids) {
+    const f = s.furniture.find((x) => x.id === id);
+    if (f) { items.push({ type: 'furniture', id, x: f.x, z: f.z, rot: f.rot }); continue; }
+    const d = s.doors.find((x) => x.id === id);
+    if (d) { items.push({ type: 'door', id, x: d.x, z: d.z, rot: d.rot }); continue; }
+    const w = s.walls.find((x) => x.id === id);
+    if (w) items.push({ type: 'wall', id, wall: { ...w, a: { ...w.a }, b: { ...w.b }, points: w.points?.map((p) => ({ ...p })) } });
+  }
+  if (items.length === 0) return;
+  // a0 stays null until the first meaningful pointer move: grabbing the knob
+  // exactly on the pivot gives atan2(0,0)=0, which would inject a fake angle
+  drag = { kind: 'rotate', pivot, a0: null, items, angle: 0 };
   last = { x: px, z: pz };
   begin();
 }
@@ -171,6 +231,28 @@ export function moveDrag(wx: number, wz: number) {
     s.setRubberRect({ x0: d.x0, z0: d.z0, x1: p.x, z1: p.z });
     return;
   }
+
+  if (d.kind === 'rotate') {
+    // pointer angle relative to the pivot; moves landing on the pivot itself
+    // (dist ~ 0) are ignored — atan2 there is meaningless
+    const dist = Math.hypot(wx - d.pivot.x, wz - d.pivot.z);
+    if (dist > 0.05) {
+      const cur = Math.atan2(wz - d.pivot.z, wx - d.pivot.x);
+      if (d.a0 === null) d.a0 = cur; // first meaningful move anchors the start angle
+      const raw = cur - d.a0;
+      d.angle = s.snapEnabled ? snap(raw, Math.PI / 12) : raw; // 15° raster while snapping is on
+    }
+    const a = d.angle;
+    // rotate each item from its ORIGINAL snapshot by the absolute angle
+    for (const it of d.items) {
+      if (it.type === 'wall') {
+        s.updateWall(it.id, rotateWallAround(it.wall, a, d.pivot));
+      } else {
+        s.update(it.id, { ...rotateAround({ x: it.x, z: it.z }, a, d.pivot), rot: it.rot + a });
+      }
+    }
+    return;
+  }
 }
 
 export function endDrag() {
@@ -216,6 +298,11 @@ export function endDrag() {
     if (!d.shift && dist(last, { x: d.sx, z: d.sz }) <= 0.05 && s.selectedIds.length > 1) {
       s.setSelected(d.anchorId);
     }
+  }
+
+  if (d.kind === 'rotate') {
+    // the pointerup/click after a rotation drag must not clear the selection
+    clickSuppressed = true;
   }
 
   finish();

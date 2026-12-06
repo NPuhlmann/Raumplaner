@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rotateWall } from '../../geometry';
+import { rotateSelection } from '../../scene/drag';
 import { useStore } from '../../store';
 import { Field } from './Field';
 
@@ -8,18 +8,7 @@ export function MultiInspector({ ids }: { ids: string[] }) {
   const remove = useStore((s) => s.remove);
   const [rotDelta, setRotDelta] = useState(15);
 
-  const rotateAll = (deg: number) => {
-    const rad = (deg * Math.PI) / 180;
-    const s = useStore.getState();
-    for (const id of s.selectedIds) {
-      const f = s.furniture.find((x) => x.id === id);
-      if (f) s.updateFurniture(id, { rot: f.rot + rad });
-      const d = s.doors.find((x) => x.id === id);
-      if (d) s.updateDoor(id, { rot: d.rot + rad });
-      const w = s.walls.find((x) => x.id === id);
-      if (w) s.updateWall(id, rotateWall(w, rad));
-    }
-  };
+  const rotateAll = (deg: number) => rotateSelection(ids, (deg * Math.PI) / 180);
 
   return (
     <div className="inspector">
@@ -45,7 +34,8 @@ export function MultiInspector({ ids }: { ids: string[] }) {
       </div>
       <div className="hint">
         Ziehen verschiebt alle ausgewählten Objekte gemeinsam (Abstände bleiben erhalten).
-        Markierung aufheben: Klick auf freien Boden oder ESC.
+        Drehen dreht die gesamte Auswahl starr um ihren Mittelpunkt — oder greife den
+        blauen Drehgriff im 3D-Ansicht. Markierung aufheben: Klick auf freien Boden oder ESC.
       </div>
     </div>
   );

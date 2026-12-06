@@ -7,6 +7,9 @@ import {
   wallLength,
   scaleWall,
   rotateWall,
+  rotateAround,
+  rotateWallAround,
+  selectionCentroid,
   closestOnWalls,
   normalizeRect,
   pointInRect,
@@ -212,6 +215,65 @@ describe('rotateWall', () => {
     expectVec(r.a, 0, 0);
     expectVec(r.b, 4, 0);
     expectVec(r.points![0], 2, 1);
+  });
+});
+
+describe('rotateAround', () => {
+  it('90° um den Ursprung: (1,0) -> (0,1)', () => {
+    const r = rotateAround({ x: 1, z: 0 }, Math.PI / 2, { x: 0, z: 0 });
+    expectVec(r, 0, 1);
+  });
+
+  it('Punkt auf dem Pivot bleibt unverändert', () => {
+    const r = rotateAround({ x: 2, z: 3 }, 1.23, { x: 2, z: 3 });
+    expectVec(r, 2, 3);
+  });
+
+  it('Abstand zum Pivot bleibt erhalten (starre Rotation)', () => {
+    const pivot = { x: 1, z: 1 };
+    const p = { x: 4, z: 5 };
+    const r = rotateAround(p, 0.7, pivot);
+    expect(Math.hypot(r.x - pivot.x, r.z - pivot.z)).toBeCloseTo(Math.hypot(p.x - pivot.x, p.z - pivot.z), PREC);
+  });
+});
+
+describe('selectionCentroid', () => {
+  it('Mittelwert aller Eckpunkte von Wänden + Mittelpunkte von Möbeln/Türen', () => {
+    const plan = {
+      walls: [{ id: 'w', a: { x: 0, z: 0 }, b: { x: 2, z: 0 } }],
+      doors: [],
+      furniture: [{ id: 'f', x: 2, z: 2 }],
+    };
+    // Wand contributes 2 points (0,0)+(2,0), furniture 1 point (2,2): centroid (4/3, 2/3)
+    const c = selectionCentroid(['w', 'f'], plan)!;
+    expect(c.x).toBeCloseTo(4 / 3, PREC);
+    expect(c.z).toBeCloseTo(2 / 3, PREC);
+  });
+
+  it('leere Auswahl -> null', () => {
+    expect(selectionCentroid([], { walls: [], doors: [], furniture: [] })).toBeNull();
+  });
+});
+
+describe('rotateWallAround', () => {
+  it('Rotation um fremden Pivot erhält Länge und Form', () => {
+    const w: Wall = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, points: [{ x: 2, z: 1 }] };
+    const pivot = { x: 5, z: 5 };
+    const r = rotateWallAround(w, Math.PI / 2, pivot);
+    expect(wallLength({ id: 'r', ...r })).toBeCloseTo(wallLength(w), PREC);
+    // a=(0,0) um (5,5) um 90°: dx=-5,dz=-5 -> (5+5, 5-5) = (10, 0)
+    expectVec(r.a, 10, 0);
+  });
+
+  it('rotateWall == rotateWallAround mit eigenem Mittelpunkt', () => {
+    const w: Wall = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 2 } };
+    const mid = { x: 2, z: 1 };
+    const r1 = rotateWall(w, 0.9);
+    const r2 = rotateWallAround(w, 0.9, mid);
+    expect(r1.a.x).toBeCloseTo(r2.a.x, PREC);
+    expect(r1.a.z).toBeCloseTo(r2.a.z, PREC);
+    expect(r1.b.x).toBeCloseTo(r2.b.x, PREC);
+    expect(r1.b.z).toBeCloseTo(r2.b.z, PREC);
   });
 });
 

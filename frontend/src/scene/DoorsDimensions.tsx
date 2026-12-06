@@ -48,9 +48,13 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
   const hx = hingeAtStart ? -w / 2 : w / 2; // hinge x in local coords
   const leafDir = hingeAtStart ? 1 : -1; // leaf extends from hinge toward other end
 
-  // door leaf shown at 90° open (perpendicular to the doorway), swing side
-  // determines which way it opens
-  const leafAngle = d.swing * (Math.PI / 2); // around hinge
+  // door leaf shown at 90° open (perpendicular to the doorway); the swing
+  // side picks which of the two perpendicular directions it opens toward.
+  // Closed leaf points from the hinge toward the other segment end:
+  // direction (leafDir, 0); opening rotates it by -swing·90° around Y.
+  const openX = leafDir * d.swing; // local x-component of the open leaf direction
+  const openZ = -leafDir; // local z-component (same for both swing sides)
+  const leafAngle = Math.atan2(openZ, openX); // Y-rotation of the open leaf
 
   // swing arc on the floor (quarter circle from closed to open)
   const arcPts: [number, number, number][] = [];
@@ -58,7 +62,7 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
     const a = (leafAngle * i) / 16;
     // leaf direction rotated from the closed position (along leafDir * X)
     const dx = Math.cos(a) * w * leafDir;
-    const dz = Math.sin(a) * w * leafDir * d.swing;
+    const dz = Math.sin(a) * w * leafDir;
     arcPts.push([hx + dx, 0.02, dz]);
   }
 
@@ -89,11 +93,11 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
       {/* door leaf at 90° open, hinged at one end */}
       <mesh
         position={[
-          hx + Math.cos(leafAngle) * (w / 2) * leafDir,
+          hx + openX * (w / 2),
           DOOR_HEIGHT / 2,
-          Math.sin(leafAngle) * (w / 2) * leafDir * d.swing,
+          openZ * (w / 2),
         ]}
-        rotation={[0, -leafAngle * leafDir * d.swing, 0]}
+        rotation={[0, -leafAngle, 0]}
         onClick={onClick}
         onPointerDown={onDown}
       >

@@ -1,0 +1,37 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      # Produktion: SITE_ADDRESS=raumplan.nico-puhlmann.de in .env
+      # Lokal: SITE_ADDRESS=localhost (Caddy stellt dann internes TLS aus)
+      - SITE_ADDRESS=${SITE_ADDRESS:-localhost}
+    depends_on:
+      - web
+      - api
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      - RAUMPLANER_DATA_DIR=/data
+      - RAUMPLANER_ORIGINS=https://${SITE_ADDRESS:-localhost}
+      - RAUMPLANER_MAX_BODY=1048576
+      - RAUMPLANER_RATE_PUT=30
+    volumes:
+      - ./backend/data:/data
+
+volumes:
+  caddy_data:
+  caddy_config:

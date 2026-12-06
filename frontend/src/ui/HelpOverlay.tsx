@@ -56,7 +56,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
       ['Gummiband', 'Auf freiem Boden ziehen = blaues Auswahlrechteck. Alles, was das Rechteck berührt, wird ausgewählt (Wände, Türen, Maße, Möbel).'],
       ['Shift + Klick', 'Fügt einzelne Objekte/Wände zur Auswahl hinzu bzw. entfernt sie wieder.'],
       ['Gemeinsam verschieben', 'Eines der ausgewählten Objekte greifen und ziehen — alle bewegen sich mit, Abstände und Winkel bleiben erhalten.'],
-      ['Gemeinsam drehen', 'Im Inspektor bei Mehrfachauswahl: „Alle drehen" rotiert jedes ausgewählte Objekt um den Winkel.'],
+      ['Gemeinsam drehen', 'Blauer Drehgriff (Kugel mit Ring) im Mittelpunkt der Auswahl greifen und ziehen — die ganze Auswahl rotiert starr darum. Alternativ im Inspektor: „Alle drehen" (Winkelfeld).'],
       ['Alles löschen', 'Entf oder „Alle löschen" im Inspektor.'],
     ],
   },
@@ -67,7 +67,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
       ['ESC', 'Bricht laufende Aktionen ab (Wand, Tür, Maß, Form) und hebt die Auswahl auf.'],
       ['Raster-Snap', '10-cm-Raster, per Checkbox in der Toolbar abschaltbar. Wand-Andocking funktioniert unabhängig davon.'],
       ['Beschriftungen', 'Checkbox „Beschriftungen einblenden" in der Toolbar blendet alle Maß-/Möbel-/Tür-Labels aus oder ein.'],
-      ['Speichern', 'Autosave alle 10 s + Button „💾 Speichern". Projektname im Header frei wählbar.'],
+      ['Speichern', 'Autosave alle 10 s + Button „💾 Speichern". Planname im Header frei wählbar.'],
     ],
   },
 ];

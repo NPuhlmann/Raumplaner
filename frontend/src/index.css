@@ -51,6 +51,22 @@ body {
   color: #aab;
 }
 
+.legal-links {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.legal-links a {
+  color: #9ab;
+  text-decoration: none;
+}
+
+.legal-links a:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
 .main {
   display: flex;
   flex: 1;

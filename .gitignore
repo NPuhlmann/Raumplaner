@@ -2,3 +2,5 @@ backend/.venv/
 backend/data/
 __pycache__/
 *.log
+.env
+.playwright-mcp/
