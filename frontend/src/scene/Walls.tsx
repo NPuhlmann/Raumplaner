@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Line } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore } from '../store';
-import { obbCorners, rotationPivot, wallPoints } from '../geometry';
+import { obbCorners, wallPoints } from '../geometry';
+import { resolveAll, rotationPivot } from '../selection';
 import { segmentMeshRotY } from '../orientation';
 import { DRAG_DELTA_PX, endDrag, isDragging, moveDrag, startGroupDrag, startPointDrag, startRotateDrag } from './drag';
 import type { Vec2, Wall } from '../types';
@@ -53,7 +54,8 @@ export function RotateHandle() {
   const doors = useStore((s) => s.doors);
   const furniture = useStore((s) => s.furniture);
   if (tool !== 'select' || selectedIds.length < 1) return null;
-  const pivot = rotationPivot(selectedIds, { walls, doors, furniture });
+  const source = { walls, doors, furniture };
+  const pivot = rotationPivot(selectedIds, source);
   if (!pivot) return null;
 
   // knob sits on the bounding circle of the selection (pivot -> farthest
@@ -63,13 +65,10 @@ export function RotateHandle() {
   const reach = (x: number, z: number) => {
     radius = Math.max(radius, Math.hypot(x - pivot.x, z - pivot.z) + 0.4);
   };
-  for (const id of selectedIds) {
-    const f = furniture.find((x) => x.id === id);
-    if (f) { for (const c of obbCorners(f)) reach(c.x, c.z); continue; }
-    const d = doors.find((x) => x.id === id);
-    if (d) { reach(d.x, d.z); continue; }
-    const w = walls.find((x) => x.id === id);
-    if (w) for (const p of wallPoints(w)) reach(p.x, p.z);
+  for (const e of resolveAll(selectedIds, source)) {
+    if (e.kind === 'furniture') { for (const c of obbCorners(e.furniture)) reach(c.x, c.z); continue; }
+    if (e.kind === 'door') { reach(e.door.x, e.door.z); continue; }
+    for (const p of wallPoints(e.wall)) reach(p.x, p.z);
   }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {

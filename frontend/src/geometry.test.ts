@@ -9,8 +9,6 @@ import {
   rotateWall,
   rotateAround,
   rotateWallAround,
-  selectionCentroid,
-  rotationPivot,
   closestOnWalls,
   normalizeRect,
   pointInRect,
@@ -236,54 +234,6 @@ describe('rotateAround', () => {
     const p = { x: 4, z: 5 };
     const r = rotateAround(p, 0.7, pivot);
     expect(Math.hypot(r.x - pivot.x, r.z - pivot.z)).toBeCloseTo(Math.hypot(p.x - pivot.x, p.z - pivot.z), PREC);
-  });
-});
-
-describe('selectionCentroid', () => {
-  it('Mittelwert aller Eckpunkte von Wänden + Mittelpunkte von Möbeln/Türen', () => {
-    const plan = {
-      walls: [{ id: 'w', a: { x: 0, z: 0 }, b: { x: 2, z: 0 } }],
-      doors: [],
-      furniture: [{ id: 'f', x: 2, z: 2 }],
-    };
-    // Wand contributes 2 points (0,0)+(2,0), furniture 1 point (2,2): centroid (4/3, 2/3)
-    const c = selectionCentroid(['w', 'f'], plan)!;
-    expect(c.x).toBeCloseTo(4 / 3, PREC);
-    expect(c.z).toBeCloseTo(2 / 3, PREC);
-  });
-
-  it('leere Auswahl -> null', () => {
-    expect(selectionCentroid([], { walls: [], doors: [], furniture: [] })).toBeNull();
-  });
-});
-
-describe('rotationPivot', () => {
-  const plan = {
-    walls: [{ id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 2 } }],
-    doors: [{ id: 'd', x: 1, z: 1 }],
-    furniture: [mkFurniture('f', 3, 3, 1, 1)],
-  };
-
-  it('einzeln: eigener Mittelpunkt (Möbel)', () => {
-    expectVec(rotationPivot(['f'], plan)!, 3, 3);
-  });
-
-  it('einzeln: eigener Mittelpunkt (Wand = Mitte der Strecke)', () => {
-    expectVec(rotationPivot(['w'], plan)!, 2, 1);
-  });
-
-  it('einzeln: Tür-Mittelpunkt', () => {
-    expectVec(rotationPivot(['d'], plan)!, 1, 1);
-  });
-
-  it('mehrfach: Centroid der Auswahl (wie selectionCentroid)', () => {
-    const p = rotationPivot(['f', 'w'], plan)!;
-    const c = selectionCentroid(['f', 'w'], plan)!;
-    expectVec(p, c.x, c.z);
-  });
-
-  it('leere Auswahl -> null', () => {
-    expect(rotationPivot([], plan)).toBeNull();
   });
 });
 

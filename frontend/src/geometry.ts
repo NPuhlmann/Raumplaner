@@ -133,48 +133,7 @@ export function rotateWallAround(w: Wall, rad: number, pivot: Vec2): Pick<Wall, 
   return { a: pts[0], b: pts[pts.length - 1], points: interior.length ? interior : undefined };
 }
 
-/** Centroid (average of vertex positions) of all selected entities. */
-export function selectionCentroid(
-  ids: string[],
-  plan: { walls: Wall[]; doors: { id: string; x: number; z: number }[]; furniture: { id: string; x: number; z: number }[] }
-): Vec2 | null {
-  let sx = 0, sz = 0, n = 0;
-  const visit = (x: number, z: number) => { sx += x; sz += z; n++; };
-  for (const id of ids) {
-    const w = plan.walls.find((x) => x.id === id);
-    if (w) {
-      for (const p of wallPoints(w)) visit(p.x, p.z);
-      continue;
-    }
-    const d = plan.doors.find((x) => x.id === id);
-    if (d) visit(d.x, d.z);
-    const f = plan.furniture.find((x) => x.id === id);
-    if (f) visit(f.x, f.z);
-  }
-  return n === 0 ? null : { x: sx / n, z: sz / n };
-}
-
-/**
- * Center a selection rotates around, Excalidraw-style: for a single item
- * its own center; for several items the centroid of all selected objects
- * (so a table + chairs rotate rigidly around the group's middle).
- */
-export function rotationPivot(
-  ids: string[],
-  plan: { walls: Wall[]; doors: { id: string; x: number; z: number }[]; furniture: { id: string; x: number; z: number }[] }
-): Vec2 | null {
-  if (ids.length === 1) {
-    const id = ids[0];
-    const f = plan.furniture.find((x) => x.id === id);
-    if (f) return { x: f.x, z: f.z };
-    const d = plan.doors.find((x) => x.id === id);
-    if (d) return { x: d.x, z: d.z };
-    const w = plan.walls.find((x) => x.id === id);
-    if (w) return { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
-    return null;
-  }
-  return selectionCentroid(ids, plan);
-}
+// Pivot-Regel und Centroid leben im Selektions-Modul (selection.ts, Issue #15).
 
 /* ---------- doors: closest point on any wall segment ---------- */
 

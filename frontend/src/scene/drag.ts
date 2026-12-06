@@ -1,8 +1,9 @@
 import { useStore, dist } from '../store';
-import { dockEndpoint, policyFrom, snapDelta, snapPoint, wallEnds } from '../snap';
+import { dockEndpoint, policyFrom, snapPoint, wallEnds } from '../snap';
 import { getOrbitControls } from './orbitControls';
-import { idsInRect, normalizeRect, resizeFromCorner, rotateAround, rotateWallAround, rotationPivot } from '../geometry';
-import type { Vec2, Wall } from '../types';
+import { idsInRect, normalizeRect, resizeFromCorner } from '../geometry';
+import { applyPatches, moveEntities, resolveAll, rotateEntities, rotationPivot, type ResolvedEntity } from '../selection';
+import type { Vec2 } from '../types';
 
 /** r3f reports pointer travel in px between down and up; >6 means "was a drag". */
 export const DRAG_DELTA_PX = 6;
@@ -20,22 +21,13 @@ export const DRAG_DELTA_PX = 6;
  *  - resize:   drag a furniture corner handle to scale width/depth (single furniture)
  */
 
-type DragItem =
-  | { type: 'furniture' | 'door'; id: string; x: number; z: number }
-  | { type: 'wall'; id: string; a: Vec2; b: Vec2 };
-
 type Drag =
-  | { kind: 'group'; anchorId: string; sx: number; sz: number; shift: boolean; items: DragItem[] }
+  | { kind: 'group'; anchorId: string; sx: number; sz: number; shift: boolean; items: ResolvedEntity[] }
   | { kind: 'point'; wallId: string; which: 'a' | 'b' | number }
   | { kind: 'wallDraw'; a: Vec2; down: Vec2; fromPending: boolean }
   | { kind: 'rubber'; x0: number; z0: number; x1: number; z1: number; shift: boolean }
-  | { kind: 'rotate'; pivot: Vec2; a0: number | null; items: RotateItem[]; angle: number }
+  | { kind: 'rotate'; pivot: Vec2; a0: number | null; items: ResolvedEntity[]; angle: number }
   | { kind: 'resize'; id: string; corner: number };
-
-/** Snapshot of a selected entity for rigid group rotation. */
-type RotateItem =
-  | { type: 'furniture' | 'door'; id: string; x: number; z: number; rot: number }
-  | { type: 'wall'; id: string; wall: Wall };
 
 let drag: Drag | null = null;
 let last: Vec2 = { x: 0, z: 0 };
@@ -91,31 +83,27 @@ function snapPolicy() {
   return policyFrom(useStore.getState());
 }
 
+/** Snapshot-Items (beim Drag-Start aufgelöst) als Source für move/rotateEntities. */
+function snapshotSource(items: ResolvedEntity[]) {
+  return {
+    walls: items.flatMap((it) => (it.kind === 'wall' ? [it.wall] : [])),
+    doors: items.flatMap((it) => (it.kind === 'door' ? [it.door] : [])),
+    furniture: items.flatMap((it) => (it.kind === 'furniture' ? [it.furniture] : [])),
+  };
+}
+
 /* ---------- rigid group rotation (inspector button) ---------- */
 
 /**
- * Rotate the whole current selection rigidly around its centroid: positions
- * orbit the pivot, each object's own rot increases by the same angle —
- * relative distances and angles stay preserved.
+ * Rotate the whole current selection rigidly around its pivot (Pivot-Regel
+ * aus dem Selektions-Modul): positions orbit the pivot, each object's own rot
+ * increases by the same angle — relative distances stay preserved.
  */
 export function rotateSelection(ids: string[], rad: number) {
   const s = useStore.getState();
   const pivot = rotationPivot(ids, s);
   if (!pivot) return;
-  for (const id of ids) {
-    const f = s.furniture.find((x) => x.id === id);
-    if (f) {
-      s.updateFurniture(id, { ...rotateAround({ x: f.x, z: f.z }, rad, pivot), rot: f.rot + rad });
-      continue;
-    }
-    const d = s.doors.find((x) => x.id === id);
-    if (d) {
-      s.updateDoor(id, { ...rotateAround({ x: d.x, z: d.z }, rad, pivot), rot: d.rot + rad });
-      continue;
-    }
-    const w = s.walls.find((x) => x.id === id);
-    if (w) s.updateWall(id, rotateWallAround(w, rad, pivot));
-  }
+  applyPatches(rotateEntities(ids, rad, pivot, s), s.update);
 }
 
 /* ---------- group drag (move whole selection) ---------- */
@@ -127,15 +115,7 @@ export function startGroupDrag(anchorId: string, px: number, pz: number, shift: 
     ids = [anchorId];
     s.setSelected(anchorId);
   }
-  const items: DragItem[] = [];
-  for (const id of ids) {
-    const f = s.furniture.find((x) => x.id === id);
-    if (f) items.push({ type: 'furniture', id, x: f.x, z: f.z });
-    const d = s.doors.find((x) => x.id === id);
-    if (d) items.push({ type: 'door', id, x: d.x, z: d.z });
-    const w = s.walls.find((x) => x.id === id);
-    if (w) items.push({ type: 'wall', id, a: { ...w.a }, b: { ...w.b } });
-  }
+  const items = resolveAll(ids, s);
   if (items.length === 0) return;
   drag = { kind: 'group', anchorId, sx: px, sz: pz, shift, items };
   last = { x: px, z: pz };
@@ -153,15 +133,7 @@ export function startRotateDrag(ids: string[], px: number, pz: number) {
   if (ids.length < 1) return;
   const pivot = rotationPivot(ids, s);
   if (!pivot) return;
-  const items: RotateItem[] = [];
-  for (const id of ids) {
-    const f = s.furniture.find((x) => x.id === id);
-    if (f) { items.push({ type: 'furniture', id, x: f.x, z: f.z, rot: f.rot }); continue; }
-    const d = s.doors.find((x) => x.id === id);
-    if (d) { items.push({ type: 'door', id, x: d.x, z: d.z, rot: d.rot }); continue; }
-    const w = s.walls.find((x) => x.id === id);
-    if (w) items.push({ type: 'wall', id, wall: { ...w, a: { ...w.a }, b: { ...w.b }, points: w.points?.map((p) => ({ ...p })) } });
-  }
+  const items = resolveAll(ids, s);
   if (items.length === 0) return;
   // a0 stays null until the first meaningful pointer move: grabbing the knob
   // exactly on the pivot gives atan2(0,0)=0, which would inject a fake angle
@@ -228,17 +200,8 @@ export function moveDrag(wx: number, wz: number) {
   last = p;
 
   if (d.kind === 'group') {
-    const { x: dx, z: dz } = snapDelta({ x: wx - d.sx, z: wz - d.sz }, policy);
-    for (const it of d.items) {
-      if (it.type === 'wall') {
-        s.updateWall(it.id, {
-          a: { x: it.a.x + dx, z: it.a.z + dz },
-          b: { x: it.b.x + dx, z: it.b.z + dz },
-        });
-      } else {
-        s.update(it.id, { x: it.x + dx, z: it.z + dz });
-      }
-    }
+    const delta = { x: wx - d.sx, z: wz - d.sz };
+    applyPatches(moveEntities(d.items.map((it) => it.id), delta, snapshotSource(d.items), policy), s.update);
     return;
   }
 
@@ -293,15 +256,8 @@ export function moveDrag(wx: number, wz: number) {
       const raw = cur - d.a0;
       d.angle = policy.enabled ? Math.round(raw / (Math.PI / 12)) * (Math.PI / 12) : raw; // 15° raster while snapping is on
     }
-    const a = d.angle;
     // rotate each item from its ORIGINAL snapshot by the absolute angle
-    for (const it of d.items) {
-      if (it.type === 'wall') {
-        s.updateWall(it.id, rotateWallAround(it.wall, a, d.pivot));
-      } else {
-        s.update(it.id, { ...rotateAround({ x: it.x, z: it.z }, a, d.pivot), rot: it.rot + a });
-      }
-    }
+    applyPatches(rotateEntities(d.items.map((it) => it.id), d.angle, d.pivot, snapshotSource(d.items)), s.update);
     return;
   }
 }
