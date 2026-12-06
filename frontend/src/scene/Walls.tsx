@@ -286,20 +286,18 @@ function MidHandle({ mid, segIndex, wall }: { mid: Vec2; segIndex: number; wall:
 export function PendingWall() {
   const pending = useStore((s) => s.pendingWall);
   const hoverPoint = useStore((s) => s.hoverPoint);
-  const snapEnabled = useStore((s) => s.snapEnabled);
-  const gridSize = useStore((s) => s.gridSize);
 
   if (!pending) return null;
+  // hoverPoint ist bereits über die Snap-Policy (snap.ts) gesnappt — keine
+  // zweite Inline-Snap-Implementierung in der Vorschau (Issue #14)
   const b = hoverPoint ?? pending.a;
-  const bx = snapEnabled ? snap(b.x, gridSize) : b.x;
-  const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
-  const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
+  const len = Math.hypot(b.x - pending.a.x, b.z - pending.a.z);
   if (len < 0.01) return null;
 
   return (
     <mesh
-      position={[(pending.a.x + bx) / 2, WALL_HEIGHT / 2, (pending.a.z + bz) / 2]}
-      rotation={[0, segmentMeshRotY(pending.a, { x: bx, z: bz }), 0]}
+      position={[(pending.a.x + b.x) / 2, WALL_HEIGHT / 2, (pending.a.z + b.z) / 2]}
+      rotation={[0, segmentMeshRotY(pending.a, b), 0]}
     >
       <boxGeometry args={[len, WALL_HEIGHT, WALL_THICKNESS]} />
       <meshStandardMaterial color="#4f9cf9" transparent opacity={0.4} />

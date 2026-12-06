@@ -122,18 +122,16 @@ function DoorMesh({ door: d, selected, interactive, onSelect }: {
 export function PendingDoor() {
   const pending = useStore((s) => s.pendingDoor);
   const hoverPoint = useStore((s) => s.hoverPoint);
-  const snapEnabled = useStore((s) => s.snapEnabled);
-  const gridSize = useStore((s) => s.gridSize);
   if (!pending) return null;
+  // hoverPoint ist bereits über die Snap-Policy (snap.ts) gesnappt — keine
+  // zweite Inline-Snap-Implementierung in der Vorschau (Issue #14)
   const b = hoverPoint ?? pending.a;
-  const bx = snapEnabled ? snap(b.x, gridSize) : b.x;
-  const bz = snapEnabled ? snap(b.z, gridSize) : b.z;
-  const len = Math.hypot(bx - pending.a.x, bz - pending.a.z);
+  const len = Math.hypot(b.x - pending.a.x, b.z - pending.a.z);
   if (len < 0.01) return null;
   return (
     <mesh
-      position={[(pending.a.x + bx) / 2, DOOR_HEIGHT / 2, (pending.a.z + bz) / 2]}
-      rotation={[0, segmentMeshRotY(pending.a, { x: bx, z: bz }), 0]}
+      position={[(pending.a.x + b.x) / 2, DOOR_HEIGHT / 2, (pending.a.z + b.z) / 2]}
+      rotation={[0, segmentMeshRotY(pending.a, b), 0]}
     >
       <boxGeometry args={[len, DOOR_HEIGHT, 0.06]} />
       <meshStandardMaterial color="#c88a3c" transparent opacity={0.5} />

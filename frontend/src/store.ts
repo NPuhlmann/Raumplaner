@@ -4,25 +4,7 @@ import { dist } from './geometry';
 
 export { dist } from './geometry';
 
-const SNAP_ENDPOINT_DIST = 0.25;
-
-/** Snap a wall endpoint to the endpoint of an existing wall (andock). */
-export function snapEndpoint(p: Vec2, excludeId?: string): Vec2 {
-  const { walls } = useStore.getState();
-  let best: Vec2 | null = null;
-  let bestDist = SNAP_ENDPOINT_DIST;
-  for (const w of walls) {
-    if (w.id === excludeId) continue;
-    for (const end of [w.a, w.b]) {
-      const d = Math.hypot(end.x - p.x, end.z - p.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = end;
-      }
-    }
-  }
-  return best ?? p;
-}
+// Snap-Logik lebt in snap.ts (Snap-Policy als eine Quelle, Issue #14).
 
 /** Patch accepted by update(): partial fields of any entity type. */
 export type EntityPatch = Partial<Wall> & Partial<Door> & Partial<Dimension> & Partial<Furniture>;
@@ -35,8 +17,6 @@ export type FurniturePatch = Partial<Furniture>;
 
 let counter = 0;
 export const uid = () => `id-${Date.now().toString(36)}-${(counter++).toString(36)}`;
-
-export const snap = (v: number, grid: number) => Math.round(v / grid) * grid;
 
 /** Which entity array an id belongs to; gepflegt von allen add/remove/load/clear-Aktionen. */
 type EntityKind = 'wall' | 'door' | 'dimension' | 'furniture';

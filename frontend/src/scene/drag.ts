@@ -1,4 +1,5 @@
-import { useStore, snap, snapEndpoint, dist } from '../store';
+import { useStore, dist } from '../store';
+import { dockEndpoint, policyFrom, snapDelta, snapPoint, wallEnds } from '../snap';
 import { getOrbitControls } from './orbitControls';
 import { idsInRect, normalizeRect, resizeFromCorner, rotateAround, rotateWallAround, rotationPivot } from '../geometry';
 import type { Vec2, Wall } from '../types';
@@ -85,9 +86,9 @@ function finish() {
   if (controls) controls.enabled = true;
 }
 
-function snapPt(p: Vec2): Vec2 {
-  const { snapEnabled, gridSize } = useStore.getState();
-  return snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p;
+/** Snap-Policy aus dem Store — einziger Ort, wo die Drag-Logik den Store für Snap liest. */
+function snapPolicy() {
+  return policyFrom(useStore.getState());
 }
 
 /* ---------- rigid group rotation (inspector button) ---------- */
@@ -199,7 +200,7 @@ export function startPointDrag(wallId: string, which: 'a' | 'b' | number, px: nu
 
 export function startWallDraw(px: number, pz: number) {
   const s = useStore.getState();
-  const down = snapEndpoint(snapPt({ x: px, z: pz }));
+  const down = dockEndpoint(snapPoint({ x: px, z: pz }, snapPolicy()), wallEnds(s.walls));
   const pending = s.pendingWall;
   drag = { kind: 'wallDraw', a: pending ? { ...pending.a } : down, down, fromPending: pending !== null };
   last = down;
@@ -209,7 +210,7 @@ export function startWallDraw(px: number, pz: number) {
 /* ---------- rubber-band selection ---------- */
 
 export function startRubber(px: number, pz: number, shift: boolean) {
-  const p = snapPt({ x: px, z: pz });
+  const p = snapPoint({ x: px, z: pz }, snapPolicy());
   clickSuppressed = false; // a fresh press invalidates any stale suppression flag
   drag = { kind: 'rubber', x0: p.x, z0: p.z, x1: p.x, z1: p.z, shift };
   last = p;
@@ -222,17 +223,12 @@ export function moveDrag(wx: number, wz: number) {
   if (!drag) return;
   const d = drag;
   const s = useStore.getState();
-  let p: Vec2 = { x: wx, z: wz };
-  if (s.snapEnabled) p = { x: snap(p.x, s.gridSize), z: snap(p.z, s.gridSize) };
+  const policy = snapPolicy();
+  const p = snapPoint({ x: wx, z: wz }, policy);
   last = p;
 
   if (d.kind === 'group') {
-    let dx = wx - d.sx;
-    let dz = wz - d.sz;
-    if (s.snapEnabled) {
-      dx = snap(dx, s.gridSize);
-      dz = snap(dz, s.gridSize);
-    }
+    const { x: dx, z: dz } = snapDelta({ x: wx - d.sx, z: wz - d.sz }, policy);
     for (const it of d.items) {
       if (it.type === 'wall') {
         s.updateWall(it.id, {
@@ -249,7 +245,7 @@ export function moveDrag(wx: number, wz: number) {
   if (d.kind === 'point') {
     let pt = p;
     if (d.which === 'a' || d.which === 'b') {
-      pt = snapEndpoint(pt, d.wallId);
+      pt = dockEndpoint(pt, wallEnds(s.walls, d.wallId));
       s.updateWall(d.wallId, d.which === 'a' ? { a: pt } : { b: pt });
     } else {
       const w = s.walls.find((x) => x.id === d.wallId);
@@ -261,7 +257,7 @@ export function moveDrag(wx: number, wz: number) {
   }
 
   if (d.kind === 'wallDraw') {
-    const b = snapEndpoint(p);
+    const b = dockEndpoint(p, wallEnds(s.walls));
     s.setPendingWall({ a: d.a, b });
     s.setHoverPoint(b);
     return;
@@ -295,7 +291,7 @@ export function moveDrag(wx: number, wz: number) {
       const cur = Math.atan2(wz - d.pivot.z, wx - d.pivot.x);
       if (d.a0 === null) d.a0 = cur; // first meaningful move anchors the start angle
       const raw = cur - d.a0;
-      d.angle = s.snapEnabled ? snap(raw, Math.PI / 12) : raw; // 15° raster while snapping is on
+      d.angle = policy.enabled ? Math.round(raw / (Math.PI / 12)) * (Math.PI / 12) : raw; // 15° raster while snapping is on
     }
     const a = d.angle;
     // rotate each item from its ORIGINAL snapshot by the absolute angle
@@ -316,16 +312,17 @@ export function endDrag() {
   const s = useStore.getState();
 
   if (d.kind === 'wallDraw') {
+    const ends = wallEnds(s.walls);
     const up = last;
     if (dist(up, d.a) > 0.05) {
-      s.addWall(d.a, snapEndpoint(up));
+      s.addWall(d.a, dockEndpoint(up, ends));
     } else if (d.fromPending) {
       // plain click while a pending wall exists: complete or cancel it
-      if (dist(d.down, d.a) > 0.05) s.addWall(d.a, snapEndpoint(d.down));
+      if (dist(d.down, d.a) > 0.05) s.addWall(d.a, dockEndpoint(d.down, ends));
       else s.setPendingWall(null);
     } else {
       // plain click: start the two-click wall flow
-      const p = snapEndpoint(d.down);
+      const p = dockEndpoint(d.down, ends);
       s.setPendingWall({ a: p, b: p });
     }
     finish();

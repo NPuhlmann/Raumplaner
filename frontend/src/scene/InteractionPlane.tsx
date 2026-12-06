@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
 import { setOrbitControls } from './orbitControls';
 import type { ThreeEvent } from '@react-three/fiber';
-import { furnitureDefaults, useStore, snap, snapEndpoint } from '../store';
+import { furnitureDefaults, useStore } from '../store';
+import { dockEndpoint, policyFrom, snapPoint, wallEnds } from '../snap';
 import { closestOnWalls, normalizeRect } from '../geometry';
 import { consumeClickSuppressed, startRubber, startWallDraw } from './drag';
 import type { Furniture, Vec2 } from '../types';
@@ -14,8 +15,6 @@ import type { Furniture, Vec2 } from '../types';
  */
 export function InteractionPlane() {
   const tool = useStore((s) => s.tool);
-  const snapEnabled = useStore((s) => s.snapEnabled);
-  const gridSize = useStore((s) => s.gridSize);
   const walls = useStore((s) => s.walls);
   const pendingDim = useStore((s) => s.pendingDim);
   const pendingDoor = useStore((s) => s.pendingDoor);
@@ -30,9 +29,14 @@ export function InteractionPlane() {
   const addFurniture = useStore((s) => s.addFurniture);
   const pendingFurnitureKind = useStore((s) => s.pendingFurnitureKind);
 
+  // Snap-Policy hier aus dem Store ableiten; die Module selbst (snap.ts) bleiben pure
   const snapPt = useCallback(
-    (p: Vec2): Vec2 => (snapEnabled ? { x: snap(p.x, gridSize), z: snap(p.z, gridSize) } : p),
-    [snapEnabled, gridSize]
+    (p: Vec2): Vec2 => snapPoint(p, policyFrom(useStore.getState())),
+    []
+  );
+  const dock = useCallback(
+    (p: Vec2): Vec2 => dockEndpoint(p, wallEnds(useStore.getState().walls)),
+    []
   );
 
   // Press-drag on the floor: draw a wall (wall tool) or a rubber-band
@@ -69,11 +73,11 @@ export function InteractionPlane() {
             addDoorAt(hit.point, hit.angle, width);
             return;
           }
-          const p = snapEndpoint(snapPt(raw));
+          const p = dock(snapPt(raw));
           setPendingDoor({ a: p, b: p });
           return;
         }
-        const p = snapEndpoint(snapPt(raw));
+        const p = dock(snapPt(raw));
         if (Math.hypot(p.x - pendingDoor.a.x, p.z - pendingDoor.a.z) > 0.3) {
           addDoor(pendingDoor.a, p);
         } else {
@@ -116,7 +120,7 @@ export function InteractionPlane() {
         setSelected(null);
       }
     },
-    [tool, pendingDim, pendingDoor, walls, snapPt, addCustomPoint, setPendingDoor, addDoor, addDoorAt, setPendingDim, addDimension, setSelected, addFurniture, pendingFurnitureKind]
+    [tool, pendingDim, pendingDoor, walls, snapPt, dock, addCustomPoint, setPendingDoor, addDoor, addDoorAt, setPendingDim, addDimension, setSelected, addFurniture, pendingFurnitureKind]
   );
 
   const onPointerMove = useCallback(
